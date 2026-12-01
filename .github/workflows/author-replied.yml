@@ -1,0 +1,50 @@
+name: Flag author replies
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  flag:
+    if: ${{ !github.event.issue.pull_request }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const commenter = context.payload.comment.user.login;
+            const params = { ...context.repo, issue_number: issue.number };
+            const LABEL = 'author-replied';
+
+            if (commenter.toLowerCase() === 'severd8') {
+              try { await github.rest.issues.removeLabel({ ...params, name: LABEL }); } catch (e) {}
+            } else if (commenter === issue.user.login) {
+              await github.rest.issues.addLabels({ ...params, labels: [LABEL] });
+            }
+
+      - uses: actions/github-script@v7
+        if: ${{ github.event.comment.user.login == github.event.issue.user.login && github.event.comment.user.login != 'severd8' && github.event.comment.user.login != 'Severd8' }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN }}
+          script: |
+            const PROJECT_ID = 'PVT_kwHOAqZIP84BlPI4';
+            const FIELD_ID   = 'PVTSSF_lAHOAqZIP84BlPI4zhj8xXM';
+            const OPTION_ID  = 'aa8e174e';
+
+            const { node } = await github.graphql(`
+              query($id: ID!) { node(id: $id) { ... on Issue {
+                projectItems(first: 20) { nodes { id project { id } } } } } }`,
+              { id: context.payload.issue.node_id });
+
+            const item = node.projectItems.nodes.find(i => i.project.id === PROJECT_ID);
+            if (!item) return;
+
+            await github.graphql(`
+              mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
+                updateProjectV2ItemFieldValue(input: {
+                  projectId: $p, itemId: $i, fieldId: $f,
+                  value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`,
+              { p: PROJECT_ID, i: item.id, f: FIELD_ID, o: OPTION_ID });
