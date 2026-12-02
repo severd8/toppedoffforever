@@ -1064,7 +1064,7 @@ local function BuildDisplayTab(p)
     Setting(rem, "Hide in combat", 284, -56, "hideInCombat",
         "Reminders can only change out of combat, so hiding them in combat keeps things tidy.")
     Setting(rem, "Keep potions in combat", 308, -82, "combatBar",
-        "While the reminders are hidden in combat, your potions, mana gem, Healthstone, bandage and the items you "
+        "While the reminders are hidden in combat, your potions, mana gem, Healthstone, bandage, ammo and the items you "
         .. "mark Combat (Supplies tab) stay on screen in one row, with live counts and cooldowns. "
         .. "Needs Hide in combat on.", function() return TO.db.hideInCombat end)
     local reset = FlatButton(rem, "Reset position", 130)

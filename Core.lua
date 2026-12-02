@@ -3112,6 +3112,13 @@ function TO:CombatItems()
             items[#items + 1] = { slot = slot, id = e.id, name = e.name, icon = e.icon, count = e.count }
         end
     end
+    -- Your equipped ammo, when the ammo check is on
+    local ammo = self:IsEnabled("ammo", self.AMMO_CLASSES[self:PlayerClass()] == true)
+        and Num(GetInventoryItemID("player", 0))
+    if ammo then
+        items[#items + 1] = { slot = { label = "Ammo", ammo = true }, id = ammo, name = ItemName(ammo) or "Ammo",
+            icon = ItemIcon(ammo) or self.ICONS.ammo, count = Num(GetInventoryItemCount("player", 0)) or 0 }
+    end
     -- Your own items marked "In combat" (Supplies tab), in your list's order
     local seen = {}
     for _, it in ipairs(items) do seen[it.id] = true end
@@ -3151,10 +3158,17 @@ function TO:LayoutCombatBar()
     local x0 = self:RowOffset(width, #items, size, gap)
     for i, it in ipairs(items) do
         local b = self:CombatButton(i)
-        b.itemID = it.id
-        b.reminder = { label = it.name, detail = it.slot.label, action = { use = "item:" .. it.id, useName = it.name } }
-        b:SetAttribute("type", "item")
-        b:SetAttribute("item", "item:" .. it.id)
+        b.itemID, b.ammo = it.id, it.slot.ammo
+        if b.ammo then
+            -- Ammo is only counted: clicking it does nothing
+            b.reminder = { label = it.name, detail = it.slot.label }
+            b:SetAttribute("type", nil)
+            b:SetAttribute("item", nil)
+        else
+            b.reminder = { label = it.name, detail = it.slot.label, action = { use = "item:" .. it.id, useName = it.name } }
+            b:SetAttribute("type", "item")
+            b:SetAttribute("item", "item:" .. it.id)
+        end
         b:SetAttribute("unit", "player")
         b.icon:SetTexture(it.icon or ItemIcon(it.id) or self.ICONS.unknown)
         b:SetSize(size, size)
@@ -3164,7 +3178,7 @@ function TO:LayoutCombatBar()
     end
     for i = #items + 1, #f.buttons do
         local b = f.buttons[i]
-        b.itemID, b.reminder = nil, nil
+        b.itemID, b.reminder, b.ammo = nil, nil, nil
         b:SetAttribute("type", nil)
         b:Hide()
     end
@@ -3189,9 +3203,17 @@ function TO:UpdateCombatCounts()
         local id = b and b.itemID
         if id then
             local count = 0
-            if C_Item and C_Item.GetItemCount then count = Num(C_Item.GetItemCount(id)) or 0 end
+            if b.ammo then
+                count = Num(GetInventoryItemCount("player", 0)) or 0
+            elseif C_Item and C_Item.GetItemCount then
+                count = Num(C_Item.GetItemCount(id)) or 0
+            end
             b.text:SetText(count)
-            b.text:SetTextColor(1, 1, 1)
+            if b.ammo and count < self:ReagentMin("ammo", self.AMMO_DEFAULT_MIN) then
+                b.text:SetTextColor(1, 0.35, 0.3)   -- low: red, like the reminder
+            else
+                b.text:SetTextColor(1, 1, 1)
+            end
             if b.icon.SetDesaturated then b.icon:SetDesaturated(count == 0) end
             local getCD = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown)
             if getCD then
@@ -3848,7 +3870,7 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
         -- Combat is about to start: drop the window where it is while that's still allowed
         if event == "PLAYER_REGEN_DISABLED" then TO:StopMoving() end
         TO:UpdateCombatCounts()
-    elseif event == "BAG_UPDATE_DELAYED" and InCombatLockdown() then
+    elseif (event == "BAG_UPDATE_DELAYED" or event == "UNIT_INVENTORY_CHANGED") and InCombatLockdown() then
         TO:UpdateCombatCounts()
         TO:RequestUpdate()
     elseif event == "SPELLS_CHANGED" then

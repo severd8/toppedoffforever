@@ -1,5 +1,6 @@
 ## 1.19.0
 
+- **Ammo stays on screen in combat.** Your equipped arrows or bullets now sit on the combat bar next to your potions, so you can watch the count while you fight. The number goes red when you drop below your minimum and the icon greys out when you run out. It shows whenever the Ammo check is on (Supplies tab) and you have ammo equipped. Clicking it does nothing.
 - **Grilled Squid and every other Forever stat food.** In WoW Forever, Grilled Squid and Hot Smoked Bass give 1% critical strike chance instead of Agility. ToppedOff didn't understand that, so it treated them as plain food. Now critical strike food counts as stat food. Rogues, Hunters, Warriors and other melee pick it right after their main stat (Agility or Strength), and you can choose "Critical strike" in the stat food choice (Supplies tab).
 - **Checked against the whole Forever food list.** Every food and drink that makes you Well Fed in Forever is recognised: Strength, Agility, Stamina, Intellect and Spirit foods, attack power, spell damage and healing power foods, and Plated Armorfish's armor (picked for tanks, or choose "Armor").
 - **Healing teas and spirit smoothies.** Sage's Tea, Sunny Tea, Wicked Smoothie and the rest are tracked as stat food for healers. They no longer also take the place of your water.
