@@ -28,7 +28,7 @@ jobs:
       - uses: actions/github-script@v7
         if: ${{ github.event.comment.user.login == github.event.issue.user.login && github.event.comment.user.login != 'severd8' && github.event.comment.user.login != 'Severd8' }}
         with:
-          github-token: ${{ secrets.PROJECT_TOKEN }}
+          github-token: ${{ secrets.PROJECTS_TOKEN }}
           script: |
             const PROJECT_ID = 'PVT_kwHOAqZIP84BlPI4';
             const FIELD_ID   = 'PVTSSF_lAHOAqZIP84BlPI4zhj8xXM';
