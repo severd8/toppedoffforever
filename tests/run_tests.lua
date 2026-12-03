@@ -2421,31 +2421,45 @@ assertEq(combatNames(), "Mana Ruby,Thistle Tea", "and an item you marked")
 TO:OpenConfig(); TO:ShowOptionsTab("supplies"); TO:OpenConfig()
 TO:RemoveCustom("Thistle Tea"); STATE.bags = {}
 
-step("ammo stays on the combat bar")
+step("ammo on the combat bar only when you're low")
 STATE.class = "HUNTER"; TO.char.auto = {}; TO.char.custom = {}; TO.char.checks = {}
 TO.db.shown = true; TO.db.hideInCombat = true; TO.db.combatBar = true; TO.db.onlyInInstance = false
 STATE.bags = { { id = 141, name = "Healing Potion", count = 3, tip = "Use: Restores 280 to 360 health." } }
-STATE.ammo, STATE.ammoCount = 700, 1000
+-- Tyler's case: 1050 arrows across his bags, minimum 400: no ammo on the bar
+TO.char.mins.ammo = 400
+STATE.ammo, STATE.ammoCount = 700, 1050
 TO:ApplySettings(); refresh()
 local CB = TO.combat
 assertEq(CB.__driver, "[combat] show; hide", "combat bar shows in combat")
+assertEq(CB.count, 1, "plenty of ammo: only the healing potion")
+assertEq(CB.buttons[2] and CB.buttons[2]:IsShown(), CB.buttons[2] and false, "no ammo button")
+STATE.ammoCount = 400; refresh()
+assertEq(CB.count, 1, "exactly the minimum: not low yet")
+-- Below the minimum before the fight: it's on the bar
+STATE.ammoCount = 399; refresh()
 assertEq(CB.count, 2, "healing potion and ammo")
 local ab = CB.buttons[2]
-assertEq(ab.itemID, 700, "ammo is on the bar (even when you have plenty)")
+assertEq(ab.itemID, 700, "low ammo is on the bar")
 assertEq(ab.ammo, true, "marked as ammo")
 assertEq(ab:GetAttribute("type"), nil, "clicking ammo does nothing")
-assertEq(ab.text:GetText(), 1000, "ammo count shown")
-assertEq(ab.text.__tcolor[2], 1, "plenty: white")
+assertEq(ab.text:GetText(), 399, "ammo count shown")
+assert(ab.text.__tcolor[2] < 1, "below minimum: red")
 COMBAT = true; BLOCKED = {}; fire("PLAYER_REGEN_DISABLED")
 STATE.ammoCount = 150
 fire("UNIT_INVENTORY_CHANGED", "player")
 assertEq(#BLOCKED, 0, "nothing protected touched in combat: " .. table.concat(BLOCKED, ", "))
 assertEq(ab.text:GetText(), 150, "ammo count updates as you shoot")
-assert(ab.text.__tcolor[2] < 1, "low ammo: red")
 STATE.ammoCount = 0; fire("BAG_UPDATE_DELAYED")
 assertEq(ab.text:GetText(), 0, "out of ammo")
 assertEq(ab.icon.__desat, true, "out of ammo: greyed out")
 COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick()
+-- Restocked: it leaves the bar
+STATE.ammoCount = 1050; refresh()
+assertEq(CB.count, 1, "restocked: ammo leaves the bar")
+-- Minimum 0 means no reminder: never on the bar
+TO.char.mins.ammo = 0; STATE.ammoCount = 10; refresh()
+assertEq(CB.count, 1, "minimum 0: not on the bar")
+TO.char.mins.ammo = nil
 -- Ammo check off, or nothing equipped: no ammo on the bar
 TO.char.checks.ammo = false; refresh()
 assertEq(CB.count, 1, "ammo check off: not on the bar")

@@ -3112,12 +3112,15 @@ function TO:CombatItems()
             items[#items + 1] = { slot = slot, id = e.id, name = e.name, icon = e.icon, count = e.count }
         end
     end
-    -- Your equipped ammo, when the ammo check is on
+    -- Your equipped ammo, when the ammo check is on and you're below your minimum.
+    -- The bar can only change out of combat, so ammo that runs low mid-fight
+    -- joins it from the next fight (the reminder shows it as soon as combat ends).
     local ammo = self:IsEnabled("ammo", self.AMMO_CLASSES[self:PlayerClass()] == true)
         and Num(GetInventoryItemID("player", 0))
-    if ammo then
+    local ammoCount = ammo and Num(GetInventoryItemCount("player", 0)) or 0
+    if ammo and ammoCount < self:ReagentMin("ammo", self.AMMO_DEFAULT_MIN) then
         items[#items + 1] = { slot = { label = "Ammo", ammo = true }, id = ammo, name = ItemName(ammo) or "Ammo",
-            icon = ItemIcon(ammo) or self.ICONS.ammo, count = Num(GetInventoryItemCount("player", 0)) or 0 }
+            icon = ItemIcon(ammo) or self.ICONS.ammo, count = ammoCount }
     end
     -- Your own items marked "In combat" (Supplies tab), in your list's order
     local seen = {}

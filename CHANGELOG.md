@@ -1,3 +1,7 @@
+## 1.19.1
+
+- **Ammo only shows on the combat bar when you're running low.** Since 1.19.0 your arrows or bullets sat on the combat bar in every fight, even with a full quiver. Now they only join the bar when you have fewer than your Ammo minimum (Supplies tab) as the fight starts. During that fight the count keeps updating as you shoot, red below your minimum and greyed out at 0. If you drop below your minimum in the middle of a fight, the ammo reminder shows as soon as combat ends, and it's on the combat bar from your next fight (the game doesn't let addons add buttons to the bar during combat).
+
 ## 1.19.0
 
 - **Ammo stays on screen in combat.** Your equipped arrows or bullets now sit on the combat bar next to your potions, so you can watch the count while you fight. The number goes red when you drop below your minimum and the icon greys out when you run out. It shows whenever the Ammo check is on (Supplies tab) and you have ammo equipped. Clicking it does nothing.
