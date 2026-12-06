@@ -3124,22 +3124,30 @@ STATE.bags = { { id = 1645, name = "Moonberry Juice", count = 17, tip = "Use: Re
 refresh()
 assertEq(TO.char.auto.water and TO.char.auto.water.name, "Moonberry Juice", "the bought water is still the one tracked")
 local wr = ids()["auto:water"]
-assertEq(wr and wr.text, "17/20", "the count is the bought water's, for restocking")
-assertEq(wr.action.use, "item:8079", "the click drinks the best conjured water first")
-assert(wr.detail:find("Conjured Crystal Water first", 1, true), "the tooltip says so")
+assertEq(wr and wr.action.use, "item:8079", "the click drinks the best conjured water first")
+assertEq(wr.label, "Conjured Crystal Water", "the icon is named after what the click uses")
+assertEq(wr.icon, "item:Conjured Crystal Water", "and shows its picture")
+assertEq(wr.text, "42/20", "the count is everything you can drink: 25 conjured and 17 bought")
+assertEq(wr.low, false, "plenty to drink: not low")
+assert(wr.detail:find("25 conjured, 17 Moonberry Juice", 1, true), "the tooltip splits it")
 assertEq(ids()["auto:food"].action.use, "item:8076", "conjured food is eaten first too")
 STATE.level = 20; refresh()
-assertEq(ids()["auto:water"].action.use, "item:1645", "conjured water too high a level for you: the bought one")
+wr = ids()["auto:water"]
+assertEq(wr.action.use, "item:1645", "conjured water too high a level for you: the bought one")
+assertEq(wr.label, "Moonberry Juice", "named after it")
+assertEq(wr.text, "17/20", "and counting only it")
 STATE.level = nil
 STATE.bags[1].count = 0; table.remove(STATE.bags, 1); refresh()
 wr = ids()["auto:water"]
-assertEq(wr.text, "0/20", "out of bought water: reminded at 0")
+assertEq(wr.text, "25/20", "out of bought water: the conjured still counts")
 assertEq(wr.action.use, "item:8079", "but the click still drinks conjured water")
 assertEq(wr.noItem, nil, "and it isn't greyed out")
 assertEq(wr.forget, "water", "Shift + right-click can still forget it")
 STATE.bags = { { id = 1645, name = "Moonberry Juice", count = 17, tip = "Use: Restores 1992 mana over 30 sec." .. SIT_DRINK } }
 refresh()
-assertEq(ids()["auto:water"].action.use, "item:1645", "no conjured water: the bought one")
+wr = ids()["auto:water"]
+assertEq(wr.action.use, "item:1645", "no conjured water: the bought one")
+assertEq(wr.text, "17/20", "17 of 20")
 STATE.bags = {}; TO.char.auto = {}; TO.char.customAlways = false
 
 print("ALL TESTS PASSED")

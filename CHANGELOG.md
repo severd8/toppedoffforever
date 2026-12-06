@@ -1,3 +1,7 @@
+## 1.19.3
+
+- **The water and food icons now match what they use.** In 1.19.2 the icon showed your conjured water, but its name and count were still your bought water's (for example "Moonberry Juice, 17/20" with 54 Conjured Mineral Water in your bags). Now, when you carry conjured water or food, the icon is named after it, and the count is everything you can drink or eat: conjured plus bought. The tooltip shows the split, such as "54 conjured, 17 Moonberry Juice". With that much to drink you're not shown as low any more. The vendor still restocks your bought water up to your minimum, since conjured water fades.
+
 ## 1.19.2
 
 - **Conjured water and food are used first.** Clicking your water or food icon now drinks or eats conjured water and food (from a Mage) before anything you bought. Conjured items are free and disappear when you log out for a while, so they should go first. If you carry several kinds, the best one you can use is picked. The number on the icon still counts your bought water or food, so you're still reminded to restock it, and the tooltip says which conjured item the click will use. If you've run out of bought water but carry conjured water, the icon stays in colour and still drinks it.

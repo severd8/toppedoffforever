@@ -1362,7 +1362,7 @@ function TO:UpdateAutoItems()
     -- you have of it. Foods of one tier restore the same under different names (a shank,
     -- a loaf, a melon), so everything just as good as the best is counted with it.
     local inBags, scores, have = {}, {}, {}
-    local conjured, conjuredScore = {}, {}
+    local conjured, conjuredScore, conjuredHave = {}, {}, {}
     for _, e in pairs(self.bag or {}) do
         -- Conjured food and water can't be bought, so they're not tracked here (Mages: see
         -- conjures), but they're free and fade, so the click eats or drinks them first
@@ -1371,6 +1371,7 @@ function TO:UpdateAutoItems()
             if k and k.level <= level then
                 for key in pairs(self.CONJURED_FIRST) do
                     local score = k[key]
+                    if score then conjuredHave[key] = (conjuredHave[key] or 0) + e.count end
                     if score and (not conjuredScore[key] or score > conjuredScore[key]
                         or (score == conjuredScore[key] and e.id > conjured[key].id)) then
                         conjured[key], conjuredScore[key] = e, score
@@ -1396,6 +1397,7 @@ function TO:UpdateAutoItems()
         end
     end
     self.autoInBags, self.autoHave, self.conjuredInBags = inBags, have, conjured
+    self.conjuredHave = conjuredHave
     for _, slot in ipairs(slots) do
         local best, bestScore = inBags[slot.key], scores[slot.key]
         local cur = self.char.auto[slot.key]
@@ -2332,29 +2334,33 @@ function TO:CheckAutoItems(list)
                 have = have + others
             end
             local min = a.min or slot.min
+            -- Conjured food or water goes first: it's free and it fades. The icon is
+            -- then the conjured one, and its count is everything you can eat or drink.
+            local cj = self:ConjuredFirst(slot.key)
+            local bought = have
+            local conj = cj and math.max(cj.count, (self.conjuredHave and self.conjuredHave[slot.key]) or 0) or 0
+            have = have + conj
             local low = have < min
             if low or self.char.customAlways then
                 local detail = low and (("%d in your bags (want %d)"):format(have, min) .. self:BankLine({ a.name }))
                     or ("%d in your bags. Topped off."):format(have)
-                if others > 0 then detail = detail .. "\n" .. others .. " of them are others just as good" end
-                if nextBest then detail = detail .. "\nOut of " .. a.name .. ": this is the next best in your bags" end
-                local r = { id = id, label = name,
-                    icon = (e and e.icon) or ItemIcon(e and e.id or a.id) or self:ItemIconByName(name),
+                if cj then
+                    detail = detail .. ("\n%d conjured, %d %s"):format(conj, bought, a.name)
+                elseif others > 0 then
+                    detail = detail .. "\n" .. others .. " of them are others just as good"
+                end
+                if nextBest and not cj then detail = detail .. "\nOut of " .. a.name .. ": this is the next best in your bags" end
+                local r = { id = id, label = cj and cj.name or name,
+                    icon = (cj and (cj.icon or ItemIcon(cj.id))) or (e and e.icon) or ItemIcon(e and e.id or a.id) or self:ItemIconByName(name),
                     text = have .. "/" .. min, low = low, stocked = not low, ownItem = true,
                     detail = detail .. "\nAuto-tracked: best " .. slot.label:lower() }
-                -- Conjured food or water goes first: it's free and it fades. The count
-                -- stays the bought one, since that's what you restock.
-                local cj = self:ConjuredFirst(slot.key)
+                if cj then r.detail = r.detail .. "\nConjured first: it's free and it fades" end
                 if not e then
                     -- None of the kind left: greyed out, so it doesn't look like you carry it,
                     -- and Shift + right-click stops tracking it for good (TO:ForgetAuto)
                     r.forget = slot.key
                     if not cj then r.noItem = a.name end
-                    r.detail = r.detail .. "\nYou're out. Buy more, or Shift + right-click to stop tracking it"
-                end
-                if cj then
-                    r.icon = cj.icon or ItemIcon(cj.id) or r.icon
-                    r.detail = r.detail .. "\nClick uses " .. cj.name .. " first (" .. cj.count .. " in your bags)"
+                    r.detail = r.detail .. "\nOut of " .. a.name .. ". Buy more, or Shift + right-click to stop tracking it"
                 end
                 local use = cj or e
                 if use then
