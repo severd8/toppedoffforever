@@ -3112,4 +3112,34 @@ STATE.buffs = { ["Rage of Ages"] = 3000 }; refresh()
 assertEq(ids()["elixir:r.o.i.d.s."], nil, "its buff found by its spell name")
 TO.char.elixirs = {}; TO.char.elixirInstanceOnly = true; STATE.buffs = {}; STATE.bags = {}; refresh()
 
+step("conjured water and food are used first")
+STATE.class = "PRIEST"; SPELLBOOK, FUTURE = {}, {}; fire("SPELLS_CHANGED")
+STATE.buffs = {}; TO.char.checks = {}; TO.char.auto = {}; TO.char.custom = {}; TO.char.customAlways = true
+local SIT_DRINK = " Must remain seated while drinking."
+STATE.bags = { { id = 1645, name = "Moonberry Juice", count = 17, tip = "Use: Restores 1992 mana over 30 sec." .. SIT_DRINK },
+    { id = 8079, name = "Conjured Crystal Water", count = 20, tip = "Requires Level 55\nUse: Restores 4200 mana over 30 sec." .. SIT_DRINK },
+    { id = 8078, name = "Conjured Sparkling Water", count = 5, tip = "Requires Level 45\nUse: Restores 2934 mana over 30 sec." .. SIT_DRINK },
+    { id = 8076, name = "Conjured Sweet Roll", count = 4, tip = "Use: Restores 1392 health over 30 sec. Must remain seated while eating." },
+    { id = 4601, name = "Soft Banana Bread", count = 20, tip = "Use: Restores 874 health over 27 sec. Must remain seated while eating." } }
+refresh()
+assertEq(TO.char.auto.water and TO.char.auto.water.name, "Moonberry Juice", "the bought water is still the one tracked")
+local wr = ids()["auto:water"]
+assertEq(wr and wr.text, "17/20", "the count is the bought water's, for restocking")
+assertEq(wr.action.use, "item:8079", "the click drinks the best conjured water first")
+assert(wr.detail:find("Conjured Crystal Water first", 1, true), "the tooltip says so")
+assertEq(ids()["auto:food"].action.use, "item:8076", "conjured food is eaten first too")
+STATE.level = 20; refresh()
+assertEq(ids()["auto:water"].action.use, "item:1645", "conjured water too high a level for you: the bought one")
+STATE.level = nil
+STATE.bags[1].count = 0; table.remove(STATE.bags, 1); refresh()
+wr = ids()["auto:water"]
+assertEq(wr.text, "0/20", "out of bought water: reminded at 0")
+assertEq(wr.action.use, "item:8079", "but the click still drinks conjured water")
+assertEq(wr.noItem, nil, "and it isn't greyed out")
+assertEq(wr.forget, "water", "Shift + right-click can still forget it")
+STATE.bags = { { id = 1645, name = "Moonberry Juice", count = 17, tip = "Use: Restores 1992 mana over 30 sec." .. SIT_DRINK } }
+refresh()
+assertEq(ids()["auto:water"].action.use, "item:1645", "no conjured water: the bought one")
+STATE.bags = {}; TO.char.auto = {}; TO.char.customAlways = false
+
 print("ALL TESTS PASSED")

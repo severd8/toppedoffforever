@@ -988,6 +988,8 @@ TO.AUTO_SLOTS = {
     { key = "healing",  label = "Healing potion", min = 5 },
     { key = "mana",     label = "Mana potion",    min = 5, mana = true },
 }
+-- Slots whose click uses conjured food or water first, when you carry any (free, and it fades)
+TO.CONJURED_FIRST = { food = true, water = true }
 TO.MANA_CLASSES = { DRUID = true, HUNTER = true, MAGE = true, PALADIN = true, PRIEST = true,
     SHAMAN = true, WARLOCK = true }
 
@@ -1360,8 +1362,22 @@ function TO:UpdateAutoItems()
     -- you have of it. Foods of one tier restore the same under different names (a shank,
     -- a loaf, a melon), so everything just as good as the best is counted with it.
     local inBags, scores, have = {}, {}, {}
+    local conjured, conjuredScore = {}, {}
     for _, e in pairs(self.bag or {}) do
-        -- Conjured items can't be bought, so they're not tracked here (Mages: see conjures)
+        -- Conjured food and water can't be bought, so they're not tracked here (Mages: see
+        -- conjures), but they're free and fade, so the click eats or drinks them first
+        if IsConjured(e.name) then
+            local k = e.count > 0 and self.CONJURED_FIRST and self:ItemKind(e.id)
+            if k and k.level <= level then
+                for key in pairs(self.CONJURED_FIRST) do
+                    local score = k[key]
+                    if score and (not conjuredScore[key] or score > conjuredScore[key]
+                        or (score == conjuredScore[key] and e.id > conjured[key].id)) then
+                        conjured[key], conjuredScore[key] = e, score
+                    end
+                end
+            end
+        end
         local k = not IsConjured(e.name) and self:ItemKind(e.id)
         if k and k.level <= level then
             for _, slot in ipairs(slots) do
@@ -1379,7 +1395,7 @@ function TO:UpdateAutoItems()
             end
         end
     end
-    self.autoInBags, self.autoHave = inBags, have
+    self.autoInBags, self.autoHave, self.conjuredInBags = inBags, have, conjured
     for _, slot in ipairs(slots) do
         local best, bestScore = inBags[slot.key], scores[slot.key]
         local cur = self.char.auto[slot.key]
@@ -2290,6 +2306,13 @@ function TO:AutoItemInBags(key, own)
     return nil
 end
 
+-- The conjured food or water a slot's click uses first, if you carry any (bag entry or nil)
+function TO:ConjuredFirst(key)
+    local e = self.CONJURED_FIRST[key] and self.conjuredInBags and self.conjuredInBags[key]
+    if e and e.count > 0 and self.bag and self.bag[e.name:lower()] then return e end
+    return nil
+end
+
 function TO:CheckAutoItems(list)
     local hasMana = self.MANA_CLASSES[self:PlayerClass()]
     local own = {}
@@ -2319,14 +2342,23 @@ function TO:CheckAutoItems(list)
                     icon = (e and e.icon) or ItemIcon(e and e.id or a.id) or self:ItemIconByName(name),
                     text = have .. "/" .. min, low = low, stocked = not low, ownItem = true,
                     detail = detail .. "\nAuto-tracked: best " .. slot.label:lower() }
+                -- Conjured food or water goes first: it's free and it fades. The count
+                -- stays the bought one, since that's what you restock.
+                local cj = self:ConjuredFirst(slot.key)
                 if not e then
                     -- None of the kind left: greyed out, so it doesn't look like you carry it,
                     -- and Shift + right-click stops tracking it for good (TO:ForgetAuto)
-                    r.noItem, r.forget = a.name, slot.key
+                    r.forget = slot.key
+                    if not cj then r.noItem = a.name end
                     r.detail = r.detail .. "\nYou're out. Buy more, or Shift + right-click to stop tracking it"
                 end
-                if e then
-                    r.action = { use = "item:" .. e.id, useName = e.name }
+                if cj then
+                    r.icon = cj.icon or ItemIcon(cj.id) or r.icon
+                    r.detail = r.detail .. "\nClick uses " .. cj.name .. " first (" .. cj.count .. " in your bags)"
+                end
+                local use = cj or e
+                if use then
+                    r.action = { use = "item:" .. use.id, useName = use.name }
                     -- Lights up when your health (food) or mana (water) is low: see UpdateGlows
                     if self.char.glowLow then r.glow = self.GLOW_SLOTS[slot.key] end
                 end

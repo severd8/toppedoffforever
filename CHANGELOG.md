@@ -1,3 +1,7 @@
+## 1.19.2
+
+- **Conjured water and food are used first.** Clicking your water or food icon now drinks or eats conjured water and food (from a Mage) before anything you bought. Conjured items are free and disappear when you log out for a while, so they should go first. If you carry several kinds, the best one you can use is picked. The number on the icon still counts your bought water or food, so you're still reminded to restock it, and the tooltip says which conjured item the click will use. If you've run out of bought water but carry conjured water, the icon stays in colour and still drinks it.
+
 ## 1.19.1
 
 - **Ammo only shows on the combat bar when you're running low.** Since 1.19.0 your arrows or bullets sat on the combat bar in every fight, even with a full quiver. Now they only join the bar when you have fewer than your Ammo minimum (Supplies tab) as the fight starts. During that fight the count keeps updating as you shoot, red below your minimum and greyed out at 0. If you drop below your minimum in the middle of a fight, the ammo reminder shows as soon as combat ends, and it's on the combat bar from your next fight (the game doesn't let addons add buttons to the bar during combat).
