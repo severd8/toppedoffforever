@@ -3179,7 +3179,13 @@ function TO:CombatButton(i)
     local b = self:NewIconButton("ToppedOffForeverCombatButton" .. i, f)
     b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     b.cooldown:SetAllPoints()
-    b.text:SetParent(b.cooldown)   -- the count stays above the cooldown swirl
+    -- The count sits on its own layer above the cooldown swirl. Not on the cooldown
+    -- itself: WoW hides a cooldown frame whenever no cooldown is running, and the
+    -- count went with it (no numbers in combat until you drank a potion).
+    b.countLayer = CreateFrame("Frame", nil, b)
+    b.countLayer:SetAllPoints()
+    b.countLayer:SetFrameLevel(b.cooldown:GetFrameLevel() + 1)
+    b.text:SetParent(b.countLayer)
     f.buttons[i] = b
     return b
 end

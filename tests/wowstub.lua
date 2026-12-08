@@ -127,6 +127,21 @@ function Methods:GetCenter() return 0, 0 end
 function Methods:GetEffectiveScale() return 1 end
 function Methods:GetName() return self.__name end
 function Methods:GetFrameLevel() return 1 end
+function Methods:SetParent(p)
+    if self.__parent and self.__parent.__children then
+        for i, c in ipairs(self.__parent.__children) do if c == self then table.remove(self.__parent.__children, i) break end end
+    end
+    self.__parent = p
+    if p and p.__children then table.insert(p.__children, self) end
+end
+function Methods:GetParent() return self.__parent end
+-- Like the game, a cooldown frame is hidden whenever no cooldown is running
+function Methods:SetCooldown(start, duration)
+    if self.__kind ~= "Cooldown" then return end
+    if issecretvalue(start) or issecretvalue(duration) then return end
+    self.__shown = (start or 0) > 0 and (duration or 0) > 0
+end
+function Methods:Clear() if self.__kind == "Cooldown" then self.__shown = false end end
 function Methods:SetFrameLevel(l) self.__frameLevel = l end
 function Methods:SetSize(w, h) protectedCheck(self, "SetSize") self.__size = { w, h } end
 function Methods:SetValue(v) self.__value = v if self.__scripts.OnValueChanged then self.__scripts.OnValueChanged(self, issecretvalue(v) and 0 or v) end end
@@ -147,7 +162,11 @@ function Methods:SetTexture(t) self.__texture = t end
 function Methods:StartMoving() protectedCheck(self, "StartMoving") self.__moving = true end
 function Methods:StopMovingOrSizing() protectedCheck(self, "StopMovingOrSizing") self.__moving = false end
 
-function CreateFrame(kind, name, parent, template) return newObj(kind, name, parent, template) end
+function CreateFrame(kind, name, parent, template)
+    local o = newObj(kind, name, parent, template)
+    if kind == "Cooldown" then o.__shown = false end   -- idle until a cooldown starts
+    return o
+end
 UIParent = newObj("Frame", "UIParent")
 Minimap = newObj("Frame", "Minimap")
 GameTooltip = newObj("GameTooltip", "GameTooltip")
@@ -394,7 +413,7 @@ C_UnitAuras = {
 
 -- Bags: STATE.bags = { { id = 1, name = "Soul Shard", count = 3 }, ... } (one stack per slot)
 C_Container = {
-    GetItemCooldown = function(id) return (STATE.itemCD or {})[id] or 0, 0, 1 end,
+    GetItemCooldown = function(id) local s = (STATE.itemCD or {})[id] or 0 return s, s > 0 and 120 or 0, 1 end,
     GetContainerNumSlots = function(bag)
         if bag == 0 then return 16 end
         if bag == 5 and STATE.extraBag then return 16 end

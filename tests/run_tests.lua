@@ -1728,6 +1728,19 @@ assertEq(cbItem(3), "item:143", "then Healthstone")
 assertEq(cbItem(4), "item:144", "then bandage")
 assertEq(CB.buttons[1]:GetAttribute("type"), "item", "click uses the item")
 assertEq(CB.buttons[1].text:GetText(), 3, "count shown")
+-- The count must be drawn even with no cooldown running: WoW hides an idle
+-- cooldown frame, so the count can't live on it
+local function drawnOn(region, button)
+    local f = region
+    while f and f ~= button do
+        if f.__shown == false then return false end
+        f = f.__parent
+    end
+    return f == button
+end
+for i = 1, CB.count do
+    assert(drawnOn(CB.buttons[i].text, CB.buttons[i]), "combat bar count " .. i .. " is hidden with no cooldown running")
+end
 -- The same size as the reminders' frame, so nothing jumps in and out of combat
 assertEq(CB.__size[1], TO.main.__size[1], "combat bar: same width as the reminders")
 assertEq(CB.__size[2], TO.main.__size[2], "combat bar: same height as the reminders")
@@ -1743,6 +1756,8 @@ assertEq(#BLOCKED, 0, "combat bar touched protected things in combat: " .. table
 assertEq(CB.buttons[1].text:GetText(), 2, "count updates in combat")
 table.remove(STATE.bags, 3)   -- drank the last mana potion
 fire("BAG_UPDATE_DELAYED")
+assert(drawnOn(CB.buttons[1].text, CB.buttons[1]), "count still drawn while the potion is on cooldown")
+assert(drawnOn(CB.buttons[3].text, CB.buttons[3]), "count drawn on an item with no cooldown, in combat")
 assertEq(CB.buttons[2].text:GetText(), 0, "used up")
 assertEq(CB.buttons[2].icon.__desat, true, "used up: greyed out")
 COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(); STATE.itemCD = nil

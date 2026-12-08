@@ -1,3 +1,7 @@
+## 1.19.4
+
+- **The combat bar shows how many you have again.** Your potions, Healthstone, bandage and other combat bar items had no number on them during a fight, unless that item was on cooldown. The number was attached to the cooldown swirl, and the game hides the swirl whenever nothing is cooling down, so the number vanished with it. The count now sits on its own layer above the swirl, so it's always shown, and it still updates as you use things.
+
 ## 1.19.3
 
 - **The water and food icons now match what they use.** In 1.19.2 the icon showed your conjured water, but its name and count were still your bought water's (for example "Moonberry Juice, 17/20" with 54 Conjured Mineral Water in your bags). Now, when you carry conjured water or food, the icon is named after it, and the count is everything you can drink or eat: conjured plus bought. The tooltip shows the split, such as "54 conjured, 17 Moonberry Juice". With that much to drink you're not shown as low any more. The vendor still restocks your bought water up to your minimum, since conjured water fades.
