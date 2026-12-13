@@ -277,7 +277,7 @@ C_ChatInfo = { SendChatMessage = function(text, chatType, _, target)
 end }
 FAKE_TIME = 1000
 function GetTime() return FAKE_TIME end
-function IsInInstance() return STATE.instance, STATE.instance and "party" or "none" end
+function IsInInstance() return STATE.instance, STATE.instance and (STATE.instanceType or "party") or "none" end
 function PlaySound(k) print("SOUND", k) end
 -- Minimap tracking: STATE.tracking = { { name = "Find Herbs", active = true, spellID = 2383 }, ... }
 C_Minimap = {
@@ -303,7 +303,8 @@ UISpecialFrames = {}
 function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 SlashCmdList = {}
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 },
-    BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 } }
+    BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 }, WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 },
+    ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 } }
 -- Bank: STATE.bank[bag] = { { id =, name =, count = }, ... } (bag 6 is the first bank tab)
 MOVED = {}
 -- The game's language: STATE.locale; spell names by ID in it: STATE.spellNames[id]
@@ -489,6 +490,25 @@ function GetWeaponEnchantInfo()
     local mh, oh = STATE.enchant.mh, STATE.enchant.oh
     return mh ~= nil, mh, STATE.charges and STATE.charges.mh or 0, 1, oh ~= nil, oh,
         STATE.charges and STATE.charges.oh or 0, 2
+end
+-- Forever's own: every enhancement on a weapon (ItemDocumentation: WeaponEnchantInfo).
+-- STATE.enchants = { mh = { { ms, charges, type }, ... }, oh = ... } lists several on one
+-- weapon (a poison and a stone); without it, STATE.enchant / STATE.charges give one.
+-- STATE.enchantsSecret makes hasEnchant hidden.
+C_Item.GetWeaponEnchantInfo = function(slot)
+    local hand = slot == 0 and "mh" or slot == 1 and "oh" or nil
+    local out = {}
+    if not hand then return out end
+    local list = STATE.enchants and STATE.enchants[hand]
+    if not list then
+        local ms = STATE.enchant[hand]
+        list = ms and { { ms, STATE.charges and STATE.charges[hand] or 0 } } or {}
+    end
+    for _, e in ipairs(list) do
+        out[#out + 1] = { hasEnchant = STATE.enchantsSecret and secret(true) or true, enchantType = e[3] or 2,
+            timeLeft = e[1], charges = e[2] or 0, enchantID = 1, enchantIconID = 1 }
+    end
+    return out
 end
 function GetInventoryItemDurability(slot)
     local d = STATE.durability[slot]

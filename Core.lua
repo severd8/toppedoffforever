@@ -248,10 +248,10 @@ local CHAR_DEFAULTS = {       -- per character: what to check, and where the rem
     autoMins = {},            -- auto slot -> your Min (kept when the tracked item changes)
     auto = {},                -- auto-tracked best items: slot -> { name, id, score, min }
     statFocus = nil,          -- stat food override ("str", "agi", ...); nil = class default
-    wellFedInstanceOnly = true, -- Well Fed reminder only in dungeons and raids
+    wellFedWhere = "instance", -- where the Well Fed reminder shows (TO.WHERE_CHOICES)
     elixirs = {},             -- tracked elixirs/flasks: { name = , auras = { ... } }
-    elixirInstanceOnly = true,
-    soulstoneInstanceOnly = true,
+    elixirWhere = "instance",
+    soulstoneWhere = "instance",
     petFood = "",             -- Hunter pet food item name ("" = not set)
     blessings = {},           -- Paladin: class -> "Kings" / "Might" / "Wisdom" / ... / "none"
     splitProfiles = false,    -- separate on/off checks outside dungeons and raids
@@ -841,39 +841,101 @@ function TO:CheckWrongBuffs(list)
     end
 end
 
+-- The weapon enhancements on a hand ("mh" / "oh"): { { left = seconds (0: no end),
+-- charges = n (0: none) }, ... }, or nil when the game hides it. Forever lets a poison and a
+-- stone sit on one weapon together; C_Item.GetWeaponEnchantInfo lists every one (Blizzard's
+-- buff frame reads it). The old GetWeaponEnchantInfo (Blizzard_Deprecated) sees one per
+-- weapon, and is only the fallback. Permanent enchants (Crusader...) aren't counted.
+function TO:WeaponEnchants(key)
+    local api = C_Item and C_Item.GetWeaponEnchantInfo
+    local slots = Enum and Enum.WeaponSlot
+    if api and slots then
+        local ok, list = pcall(api, key == "mh" and slots.MainHand or slots.OffHand)
+        if ok and type(list) == "table" then
+            local permanent = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
+            local out = {}
+            for _, e in pairs(list) do
+                if type(e) == "table" then
+                    if IsSecret(e.hasEnchant) then return nil end
+                    if e.hasEnchant and not (permanent and Num(e.enchantType) == permanent) then
+                        out[#out + 1] = { left = (Num(e.timeLeft) or 0) / 1000, charges = Num(e.charges) or 0 }
+                    end
+                end
+            end
+            return out
+        end
+    end
+    if not GetWeaponEnchantInfo then return nil end
+    local hasMH, mhExp, mhCharges, _, hasOH, ohExp, ohCharges = GetWeaponEnchantInfo()
+    local has, exp, charges = hasMH, mhExp, mhCharges
+    if key == "oh" then has, exp, charges = hasOH, ohExp, ohCharges end
+    if IsSecret(has) then return nil end
+    if not has then return {} end
+    return { { left = (Num(exp) or 0) / 1000, charges = Num(charges) or 0 } }
+end
+
+-- What you set for a hand, as a list: "Instant Poison, Dense Sharpening Stone" is two.
+-- Two only go together when one is a poison and the other isn't (a poison and a stone
+-- or oil stack on Forever; two poisons or two stones don't): otherwise only the first
+-- is used. A Rogue below level 20 has no poisons yet, so they're left out. { "" } =
+-- nothing set (whatever's in your bags, AutoWeaponItem).
+function TO:WeaponWants(text)
+    local wants = {}
+    for part in (text or ""):gmatch("[^,]+") do
+        part = part:gsub("^%s+", ""):gsub("%s+$", "")
+        if part ~= "" then
+            local poison = part:lower():find("poison", 1, true) ~= nil
+            if not poison or self:CanUsePoisons() then
+                wants[#wants + 1] = { name = part, poison = poison }
+            end
+        end
+    end
+    if #wants == 0 then return { { name = "" } } end
+    if #wants > 2 or (#wants == 2 and wants[1].poison == wants[2].poison) then
+        wants = { wants[1] }
+    end
+    return wants
+end
+
 function TO:CheckWeapons(list)
     local cfg = self:WeaponConfig()
-    local hasMH, mhExp, mhCharges, _, hasOH, ohExp, ohCharges = GetWeaponEnchantInfo()
     local minCharges = self:ReagentMin("charges", self.CHARGES_DEFAULT_MIN)
     local hands = {
-        { key = "mh", slot = 16, label = "Main hand", has = hasMH, exp = mhExp, charges = Num(mhCharges) },
-        { key = "oh", slot = 17, label = "Off hand", has = hasOH, exp = ohExp, charges = Num(ohCharges) },
+        { key = "mh", slot = 16, label = "Main hand" },
+        { key = "oh", slot = 17, label = "Off hand" },
     }
     for _, h in ipairs(hands) do
         local id = "weapon:" .. h.key
         local warn = self:WarnSecs(id)
-        if self:IsEnabled(id, true) and HasWeapon(h.slot) and not IsSecret(h.has) then
-            local left = h.has and (Num(h.exp) or 0) / 1000 or nil
-            -- Poisons also run out of charges
-            local lowCharges = h.has and cfg.kind == "item" and h.charges and h.charges > 0
-                and h.charges < minCharges and self:IsEnabled("charges", true)
-            local needs = (not h.has) or (left and left > 0 and left < warn) or lowCharges
-            if needs then
-                local r = { id = id, slot = h.slot, warn = warn }
-                if cfg.kind == "spell" then
-                    -- Shaman weapon buffs only go on the main hand
-                    if h.key == "mh" and cfg.spell then
-                        r.label = h.label .. ": " .. cfg.spell
-                        r.icon = SpellIcon(cfg.spell)
-                        r.action = { spell = cfg.spell }
-                        r.manaSpell = cfg.spell
+        local enchants = self:IsEnabled(id, true) and HasWeapon(h.slot) and self:WeaponEnchants(h.key)
+        if enchants then
+            local wants = cfg.kind == "item" and self:WeaponWants(cfg[h.key]) or { { name = "" } }
+            for i, want in ipairs(wants) do
+                -- One item: any enhancement on the weapon counts. A poison and a stone: the
+                -- poison is the one with charges, the stone or oil the one without.
+                local e = enchants[1]
+                if #wants > 1 then
+                    e = nil
+                    for _, x in ipairs(enchants) do
+                        if (x.charges > 0) == want.poison then e = x break end
                     end
-                else
-                    local want = cfg[h.key]
-                    if want:lower():find("poison", 1, true) and not self:CanUsePoisons() then
-                        want = ""   -- a low-level Rogue: no poisons yet
-                    end
-                    if want == "" then
+                end
+                local left = e and e.left
+                -- Poisons also run out of charges
+                local lowCharges = e and cfg.kind == "item" and e.charges > 0
+                    and e.charges < minCharges and self:IsEnabled("charges", true)
+                local needs = (not e) or (left > 0 and left < warn) or lowCharges
+                if needs then
+                    local r = { id = i == 1 and id or (id .. ":" .. i), slot = h.slot, warn = warn }
+                    if cfg.kind == "spell" then
+                        -- Shaman weapon buffs only go on the main hand
+                        if h.key == "mh" and cfg.spell then
+                            r.label = h.label .. ": " .. cfg.spell
+                            r.icon = SpellIcon(cfg.spell)
+                            r.action = { spell = cfg.spell }
+                            r.manaSpell = cfg.spell
+                        end
+                    elseif want.name == "" then
                         -- Nothing set: whatever stone, oil or poison you carry for this weapon
                         local item = self:AutoWeaponItem(h.slot)
                         if item then
@@ -882,32 +944,33 @@ function TO:CheckWeapons(list)
                             r.action = { item = item.name, slot = h.slot }
                         end
                     else
-                        local item = self:FindBagItem(want)
-                        r.label = h.label .. ": " .. (item and item.name or want)
+                        local item = self:FindBagItem(want.name)
+                        r.label = h.label .. ": " .. (item and item.name or want.name)
                         if item then
                             r.icon = item.icon
                             r.action = { item = item.name, slot = h.slot }
                         else
                             r.icon = self.ICONS.unknown
-                            r.noItem = want
+                            r.noItem = want.name
                         end
                     end
-                end
-                if r.label then
-                    if lowCharges then
-                        r.text = h.charges .. "c"
-                        r.detail = h.charges .. " charges left (want " .. minCharges .. ")"
-                        r.urgentNow = true
-                    elseif h.has then
-                        r.text = FormatTime(left)
-                        r.detail = "Runs out in " .. FormatTime(left)
-                        r.expires = left
-                    else
-                        r.detail = "No weapon enhancement"
+                    if r.label then
+                        if lowCharges then
+                            r.text = e.charges .. "c"
+                            r.detail = e.charges .. " charges left (want " .. minCharges .. ")"
+                            r.urgentNow = true
+                        elseif e then
+                            r.text = FormatTime(left)
+                            r.detail = "Runs out in " .. FormatTime(left)
+                            r.expires = left
+                        else
+                            r.detail = #wants > 1 and ("No " .. (want.poison and "poison" or "stone or oil") .. " on it")
+                                or "No weapon enhancement"
+                        end
+                        if r.noItem then r.detail = r.detail .. "\nNo " .. r.noItem .. " in your bags" end
+                        if r.manaSpell then self:MarkMana(r, r.manaSpell) end
+                        list[#list + 1] = r
                     end
-                    if r.noItem then r.detail = r.detail .. "\nNo " .. r.noItem .. " in your bags" end
-                    if r.manaSpell then self:MarkMana(r, r.manaSpell) end
-                    list[#list + 1] = r
                 end
             end
         end
@@ -1250,12 +1313,19 @@ function TO:EnglishKind(text, k)
         local armor = wellFed:match("(%d+) armor")
         if armor then stats.armor = tonumber(armor); any = true end
         if any then k.stats = stats end
+        -- Forever: food whose Well Fed gives only a profession skill or speed, plus "experience
+        -- gained from kills is increased by 5%" (Bristle Whisker Catfish: 8 Fishing). Stat
+        -- food for a leveling character only (AutoScore), and still plain food or water too.
+        if not any and wellFed:find("experience", 1, true) then
+            k.stats = { xp = tonumber(wellFed:match("experience[^%d]*(%d+)%%")) or 0 }
+            k.xpOnly = true
+        end
     end
     local hp = Amount(text:match("restores " .. AMOUNT .. " health over"))
     local mp = Amount(text:match("restores " .. AMOUNT .. " mana over"))
-    if hp and text:find("eating", 1, true) and not k.stats then k.food = hp end
+    if hp and text:find("eating", 1, true) and (not k.stats or k.xpOnly) then k.food = hp end
     -- Forever's stat teas and smoothies restore mana too; like stat food, they're stat food only
-    if mp and text:find("drinking", 1, true) and not k.stats then k.water = mp end
+    if mp and text:find("drinking", 1, true) and (not k.stats or k.xpOnly) then k.water = mp end
     local bandage = Amount(text:match("heals " .. AMOUNT .. " damage over"))
     if bandage then k.bandage = bandage end
     -- Potions: "Restores 140 to 180 health." Rejuvenation-style potions (both) are skipped.
@@ -1328,10 +1398,22 @@ function TO:LocalizedKind(id, text, k)
     end
 end
 
+-- At the level cap there's no experience to gain (Well-Rested, experience food)
+function TO:AtLevelCap()
+    local level, cap = Num(UnitLevel("player")), GetMaxPlayerLevel and Num(GetMaxPlayerLevel())
+    return level and cap and level >= cap or false
+end
+
 -- How good an item is for a slot (nil = not that kind of item)
 function TO:AutoScore(slot, k)
     if slot == "statfood" then
         if not k.stats then return nil end
+        -- Experience-only Well Fed: only while leveling, only on Automatic, and below any
+        -- food with a real stat (all of Forever's stat food gives the experience bonus too)
+        if k.xpOnly then
+            if self.char.statFocus or self:AtLevelCap() then return nil end
+            return -1
+        end
         local prio = self:StatPriority()
         for i, stat in ipairs(prio) do
             if k.stats[stat] then return (#prio - i + 1) * 1000 + k.stats[stat] end
@@ -1910,7 +1992,7 @@ end
 
 function TO:CheckElixirs(list)
     if #self.char.elixirs == 0 then return end
-    if self.char.elixirInstanceOnly and not self:InInstance() then return end
+    if not self:WhereOK("elixirWhere") then return end
     for _, el in ipairs(self.char.elixirs) do
         local id = "elixir:" .. el.name:lower()
         local warn = self:WarnSecs(id)
@@ -2012,7 +2094,7 @@ end
 function TO:CheckSoulstone(list)
     if self:PlayerClass() ~= "WARLOCK" or not IsInGroup() then return end
     if not self:IsEnabled("soulstone", true) then return end
-    if self.char.soulstoneInstanceOnly and not self:InInstance() then return end
+    if not self:WhereOK("soulstoneWhere") then return end
     local create = self:FirstKnown(self.SOULSTONE_SPELLS)
     if not create then return end
     local aura = self.AURAS.soulstone:lower()
@@ -2183,7 +2265,7 @@ TO.EATING_AURAS = { "food", "food & drink", "refreshment" }
 function TO:CheckWellFed(list)
     local id = "wellfed"
     if not self:IsEnabled(id, true) then return end
-    if self.char.wellFedInstanceOnly and not self:InInstance() then return end
+    if not self:WhereOK("wellFedWhere") then return end
     local buffs = self.buffs
     for _, a in ipairs(self.EATING_AURAS) do
         if buffs[a] then return end   -- eating right now
@@ -2223,8 +2305,7 @@ function TO:CheckRested(list)
     if not self:IsEnabled(id, true) then return end
     local e = self.bag and self.bag[self.RESTED.item]
     if not e then return end
-    local level, cap = Num(UnitLevel("player")), GetMaxPlayerLevel and Num(GetMaxPlayerLevel())
-    if level and cap and level >= cap then return end
+    if self:AtLevelCap() then return end
 
     local max = self.RESTED.stacks
     local left = self.buffs[self.RESTED.aura]
@@ -2379,8 +2460,8 @@ end
 -- so another character can copy them.
 ---------------------------------------------------------------------------
 TO.COPY_FIELDS = { "checks", "checksOutside", "splitProfiles", "prefs", "mins", "weapon", "custom",
-    "customAlways", "statFocus", "wellFedInstanceOnly", "elixirs", "elixirInstanceOnly",
-    "soulstoneInstanceOnly", "petFood", "blessings", "wholeRaid", "restockAtVendor", "repairAtVendor",
+    "customAlways", "statFocus", "wellFedWhere", "elixirs", "elixirWhere",
+    "soulstoneWhere", "petFood", "blessings", "wholeRaid", "restockAtVendor", "repairAtVendor",
     "partyExpiring", "groupBuffs", "thornsTankOnly", "bankRestock", "warn", "glowLow",
     "whisperOffer", "offerMessage", "askBuffs", "askMessage" }
 
@@ -2420,6 +2501,7 @@ function TO:CopySettingsFrom(key)
     if not info or type(info.settings) ~= "table" or key == self:CharacterKey() then return false end
     for _, field in ipairs(self.COPY_FIELDS) do
         local v = info.settings[field]
+        if self.WHERE_OLD[field] then v = self.WhereSetting(info.settings, field) end   -- saved before 1.20.0
         if v ~= nil then self.char[field] = DeepCopy(v) end
     end
     self.char.statFocus = DeepCopy(info.settings.statFocus)   -- Automatic (nil) copies too
@@ -3279,6 +3361,50 @@ function TO:InInstance()
     return inside and true or false
 end
 
+-- Where a check shows (Well Fed, elixirs, Soulstone): everywhere, in any instance
+-- (dungeons, raids and battlegrounds, as "Only in dungeons and raids" did before 1.20.0),
+-- only in raids, or only in instances that aren't raids. Until 1.20.0 each was a
+-- true/false "...InstanceOnly" setting (WHERE_OLD); WhereSetting reads either.
+TO.WHERE_CHOICES = { "everywhere", "instance", "raid", "dungeon" }
+TO.WHERE_LABELS = { everywhere = "Everywhere", instance = "In dungeons and raids", raid = "Only in raids",
+    dungeon = "Only in dungeons" }
+TO.WHERE_OLD = { wellFedWhere = "wellFedInstanceOnly", elixirWhere = "elixirInstanceOnly",
+    soulstoneWhere = "soulstoneInstanceOnly" }
+
+function TO.WhereSetting(settings, key)
+    local v = settings[key]
+    if type(v) == "string" and TO.WHERE_LABELS[v] then return v end
+    local old = settings[TO.WHERE_OLD[key]]
+    if type(old) == "boolean" then return old and "instance" or "everywhere" end
+    return nil
+end
+
+-- Moves the old true/false settings over (a character's own save, at load)
+function TO.MigrateWhere(settings)
+    for key, old in pairs(TO.WHERE_OLD) do
+        settings[key] = TO.WhereSetting(settings, key)
+        settings[old] = nil
+    end
+end
+
+function TO:InstanceType()
+    local inside, kind = IsInInstance()
+    if IsSecret(inside) or not inside then return nil end
+    kind = Str(kind)
+    return kind or "unknown"
+end
+
+-- true when a check set to `key` should show where you are now
+function TO:WhereOK(key)
+    local where = self.char[key] or "instance"
+    if where == "everywhere" then return true end
+    local kind = self:InstanceType()
+    if not kind then return false end
+    if where == "raid" then return kind == "raid" end
+    if where == "dungeon" then return kind ~= "raid" end
+    return true
+end
+
 function TO:Update()
     if not self.built then return end
     if InCombatLockdown() then self.dirty = true return end
@@ -3702,14 +3828,16 @@ function TO:Check()
     else
         for _, key in ipairs({ "mh", "oh" }) do
             local label = key == "mh" and "Main hand" or "Off hand"
-            if w[key] == "" then
-                local item = self:AutoWeaponItem(key == "mh" and 16 or 17)
-                print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
-                    or "no sharpening stone, weightstone or oil in your bags"))
-            else
-                local item = self:FindBagItem(w[key])
-                print("  " .. Colored(item ~= nil, label .. ": " .. w[key] ..
-                    (item and (" — found " .. item.name) or " — none in your bags")))
+            for _, want in ipairs(self:WeaponWants(w[key])) do
+                if want.name == "" then
+                    local item = self:AutoWeaponItem(key == "mh" and 16 or 17)
+                    print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
+                        or "no sharpening stone, weightstone or oil in your bags"))
+                else
+                    local item = self:FindBagItem(want.name)
+                    print("  " .. Colored(item ~= nil, label .. ": " .. want.name ..
+                        (item and (" — found " .. item.name) or " — none in your bags")))
+                end
             end
         end
     end
@@ -3873,6 +4001,7 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
         local char = ToppedOffForeverCharDB
         if char.point == nil and type(TO.db.point) == "table" then char.point = { unpack(TO.db.point) } end
         if char.locked == nil and type(TO.db.locked) == "boolean" then char.locked = TO.db.locked end
+        TO.MigrateWhere(char)   -- "Only in dungeons and raids" switches became a choice in 1.20.0
         FillDefaults(ToppedOffForeverCharDB, CHAR_DEFAULTS)
         TO.char = ToppedOffForeverCharDB
         KeepValid(TO.char.custom, function(c)

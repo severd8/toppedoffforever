@@ -345,6 +345,19 @@ local function Builder(c)
             function(v) TO.char[key] = v TO:RequestUpdate() end, tip), true, enabledWhen)
     end
 
+    -- Where a check shows (a per-character setting, TO.WHERE_CHOICES): "Remind" and a choice
+    function ctx.whereCheck(key, enabledWhen)
+        local l = ctx.text("Remind", SUB)
+        local b = Dropdown(c, PICK_X, ctx.y - 1, PICK_W, TO.WHERE_CHOICES, TO.WHERE_LABELS,
+            function() return TO.char[key] end,
+            function(v) TO.char[key] = v TO:RequestUpdate() end)
+        b.menuTitle = "Remind"
+        b.isWhere = key
+        T.Tooltip(b, "Where", "Everywhere, or only in dungeons and raids (battlegrounds count too), "
+            .. "only in raids, or only in dungeons.")
+        return ctx.track(b, true, enabledWhen), l
+    end
+
     -- Switch that isn't a saved check (elixirs to track)
     function ctx.switch(label, get, set, shared)
         local sw = Toggle(c, label, PAD, ctx.y - 4, get, set)
@@ -647,7 +660,9 @@ local function BuildBuffsTab(self, ctx, class)
             end), true)
             T.Tooltip(box, key == "mh" and "Main hand" or "Off hand",
                 "The poison, oil or stone to use on this weapon. Part of the name is enough. Blank: whatever "
-                .. "sharpening stone, weightstone or oil (or poison) you carry for this weapon.")
+                .. "sharpening stone, weightstone or oil (or poison) you carry for this weapon."
+                .. (TO:PlayerClass() == "ROGUE" and " A poison and a stone go on together: put a comma between "
+                    .. "them, like Instant Poison, Dense Sharpening Stone. Each gets its own icon." or ""))
             ctx.row()
         end
         if class == "ROGUE" then
@@ -658,7 +673,9 @@ local function BuildBuffsTab(self, ctx, class)
             ctx.row()
         end
         ctx.note("Item to use on each weapon, like Instant Poison or Wizard Oil. Blank: any sharpening stone "
-            .. "(sharp weapons), weightstone (blunt ones) or oil in your bags. Your best rank is used.")
+            .. "(sharp weapons), weightstone (blunt ones) or oil in your bags. Your best rank is used."
+            .. (TO:PlayerClass() == "ROGUE" and " A poison and a stone together: Instant Poison, Dense Sharpening Stone."
+                or ""))
     end
 
     -- Well Fed
@@ -666,8 +683,7 @@ local function BuildBuffsTab(self, ctx, class)
     ctx.fit(ctx.toggle("wellfed", "Well Fed", true, nil, "Reminds you when the buff from stat food is missing or running out."))
     ctx.warnBox("wellfed")
     ctx.row()
-    ctx.charCheck("Only in dungeons and raids", "wellFedInstanceOnly", SUB, nil,
-        function() return on("wellfed", true) end)
+    ctx.whereCheck("wellFedWhere", function() return on("wellfed", true) end)
     ctx.row()
     ctx.note("Click the icon to eat your stat food (set on the Supplies tab).")
 
@@ -719,8 +735,7 @@ local function BuildBuffsTab(self, ctx, class)
         ctx.row()
     end
     ctx.subhead("For every elixir and flask")
-    ctx.charCheck("Only in dungeons and raids", "elixirInstanceOnly", SUB, nil,
-        function() return #TO.char.elixirs > 0 end)
+    ctx.whereCheck("elixirWhere", function() return #TO.char.elixirs > 0 end)
     ctx.row()
     ctx.note("Elixirs and flasks in your bags are listed here. Turn one on to be reminded when its buff is "
         .. "missing or running out. Click the icon to drink it.")
@@ -958,7 +973,7 @@ local function BuildMoreTab(self, ctx, class)
             "In a group, reminds you when nobody has a Soulstone on them.")
         if not self:FirstKnown(self.SOULSTONE_SPELLS) then NotLearned(sw, "When nobody in your group has one") end
         ctx.row()
-        ctx.charCheck("Only in dungeons and raids", "soulstoneInstanceOnly", SUB, nil, stoneOn)
+        ctx.whereCheck("soulstoneWhere", stoneOn)
         ctx.row()
         ctx.charCheck("In raids, check the whole raid", "wholeRaid", SUB,
             "In a raid, look at everyone, not just your own group.", stoneOn)

@@ -1,3 +1,9 @@
+## 1.20.0
+
+- **Rogues: a poison and a sharpening stone on the same weapon.** On Forever, poisons stack with sharpening stones and weightstones. Type both in a weapon's box with a comma between them, like "Instant Poison, Dense Sharpening Stone" (Buffs tab, Weapon enhancement), and each gets its own icon when it's missing or running out. Clicking an icon applies that one. ToppedOff also now reads every enhancement on a weapon instead of just one, so a stone on top of your poison is seen correctly.
+- **Separate dungeons and raids.** Well Fed, Elixirs and flasks, and Soulstone used to have one "Only in dungeons and raids" switch. Each now has a choice: Everywhere, In dungeons and raids, Only in raids, or Only in dungeons. So you can save your expensive flasks for raids without being nagged in every dungeon. Your current setting carries over: a switch that was on is now "In dungeons and raids", and one that was off is now "Everywhere". Battlegrounds count as dungeons.
+- **Bristle Whisker Catfish counts for Well Fed while you level.** On Forever, Bristle Whisker Catfish and similar foods give Well Fed with a profession skill and 5% more experience from kills. They now count as Well Fed food below max level. Any food with a real stat (Strength, Stamina and so on) still comes first, and these foods also stay in your normal food slot. At max level they're ignored for Well Fed, since there's no experience to gain.
+
 ## 1.19.4
 
 - **The combat bar shows how many you have again.** Your potions, Healthstone, bandage and other combat bar items had no number on them during a fight, unless that item was on cooldown. The number was attached to the cooldown swirl, and the game hides the swirl whenever nothing is cooling down, so the number vanished with it. The count now sits on its own layer above the swirl, so it's always shown, and it still updates as you use things.

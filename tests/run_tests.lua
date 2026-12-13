@@ -280,6 +280,92 @@ assertEq(ids()["weapon:mh"].action.item, "Instant Poison", "at 20 the poison is 
 STATE.level, STATE.weaponTypes, STATE.bags = nil, nil, {}
 refresh()
 
+step("weapon: a poison and a stone on one weapon (Rogue)")
+-- Forever stacks a poison and a sharpening stone on one weapon. The game lists both
+-- (C_Item.GetWeaponEnchantInfo); the poison is the one with charges.
+STATE.class = "ROGUE"; STATE.level = 60; STATE.mh, STATE.oh = 900, 900
+STATE.weaponTypes = { [900] = 15 }   -- daggers
+STATE.bags = { { id = 12, name = "Instant Poison III", count = 5 },
+    { id = 12404, name = "Dense Sharpening Stone", count = 4 } }
+TO.char.checks = {}; TO.char.mins = {}
+TO.char.weapon = { mh = "Instant Poison, Dense Sharpening Stone", oh = "Instant Poison" }
+local wants = TO:WeaponWants(TO.char.weapon.mh)
+assertEq(#wants, 2, "two items for the main hand")
+assertEq(wants[2].name, "Dense Sharpening Stone", "the stone, trimmed")
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+r = ids()
+assert(r["weapon:mh"] and r["weapon:mh:2"], "nothing on: an icon for the poison and one for the stone")
+assertEq(r["weapon:mh"].label, "Main hand: Instant Poison III", "the first is the poison")
+assertEq(r["weapon:mh"].icon, "item:Instant Poison III", "with the poison's icon")
+assertEq(r["weapon:mh"].action.item, "Instant Poison III", "and click")
+assertEq(r["weapon:mh:2"].label, "Main hand: Dense Sharpening Stone", "the second is the stone")
+assertEq(r["weapon:mh:2"].icon, "item:Dense Sharpening Stone", "with the stone's icon")
+assertEq(r["weapon:mh:2"].action.item, "Dense Sharpening Stone", "and click")
+assertEq(r["weapon:mh:2"].action.slot, 16, "on the main hand")
+assert(r["weapon:mh:2"].detail:find("No stone or oil on it", 1, true), "its tooltip says what's missing")
+local stoneBtn
+for _, b in ipairs(TO.buttons) do if b.reminder and b.reminder.id == "weapon:mh:2" then stoneBtn = b end end
+assertEq(stoneBtn and stoneBtn.__attrs.macrotext, "/use Dense Sharpening Stone\n/use 16", "its click puts the stone on the main hand")
+assertEq(r["weapon:oh:2"], nil, "one item on the off hand: one icon")
+-- Poison on (it has charges): only the stone is missing
+STATE.enchants = { mh = { { 1800000, 80 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "the poison is on")
+assert(r["weapon:mh:2"], "the stone still isn't")
+-- Stone on (no charges): only the poison is missing
+STATE.enchants = { mh = { { 1800000, 0 } }, oh = {} }; refresh()
+r = ids()
+assert(r["weapon:mh"], "the poison isn't on")
+assertEq(r["weapon:mh:2"], nil, "the stone is")
+-- Both on; the stone running out
+STATE.enchants = { mh = { { 1800000, 80 }, { 60 * 1000, 0 } }, oh = { { 1800000, 80 } } }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "both on: the poison is fine")
+assertEq(r["weapon:mh:2"] and r["weapon:mh:2"].text, "1m", "the stone running out shows its time")
+assertEq(r["weapon:mh:2"].expires, 60, "and gets the warning border")
+assertEq(r["weapon:oh"], nil, "the off hand's poison is fine")
+-- Low charges count only for the poison
+STATE.enchants = { mh = { { 1800000, 0 }, { 1800000, 6 } }, oh = { { 1800000, 80 } } }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].text, "6c", "the poison low on charges")
+assertEq(r["weapon:mh:2"], nil, "the stone is fine")
+-- One item set: any enhancement counts, as before
+TO.char.weapon.mh = "Instant Poison"
+STATE.enchants = { mh = { { 1800000, 0 } }, oh = { { 1800000, 80 } } }; refresh()
+assertEq(ids()["weapon:mh"], nil, "one item: whatever's on the weapon counts")
+-- Two that can't go together: only the first is used
+assertEq(#TO:WeaponWants("Instant Poison, Deadly Poison"), 1, "two poisons: just the first")
+assertEq(#TO:WeaponWants("Dense Sharpening Stone, Brilliant Wizard Oil"), 1, "a stone and an oil: just the first")
+assertEq(#TO:WeaponWants("Instant Poison, Dense Sharpening Stone, Deadly Poison"), 1, "three: just the first")
+assertEq(TO:WeaponWants(" , ")[1].name, "", "only commas: nothing set")
+-- Below level 20 the poison is left out and the stone stays
+STATE.level = 15; TO.char.weapon.mh = "Instant Poison, Dense Sharpening Stone"
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].action.item, "Dense Sharpening Stone", "below 20: just the stone")
+assertEq(r["weapon:mh:2"], nil, "and no second icon")
+STATE.level = 60
+-- Permanent enchants (Crusader) aren't weapon buffs
+STATE.enchants = { mh = { { 0, 0, 1 } }, oh = {} }; refresh()
+assert(ids()["weapon:mh"] and ids()["weapon:mh:2"], "a permanent enchant doesn't count")
+-- Hidden by the game: nothing is guessed
+STATE.enchantsSecret = true; refresh()
+assertEq(ids()["weapon:mh"], nil, "hidden: no reminder")
+STATE.enchantsSecret = nil
+-- Without the new function: the old one (one per weapon)
+local newApi = C_Item.GetWeaponEnchantInfo
+C_Item.GetWeaponEnchantInfo = nil
+STATE.enchants = nil; STATE.enchant = { mh = 1800000 }; STATE.charges = { mh = 80 }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "old function: the poison is seen")
+assert(r["weapon:mh:2"], "and the stone missing")
+C_Item.GetWeaponEnchantInfo = newApi
+-- /topoff check lists both
+SlashCmdList.TOPPEDOFFFOREVER("check")
+assert(lastLog("Main hand: Dense Sharpening Stone"), "/topoff check names the stone")
+STATE.enchant, STATE.charges, STATE.weaponTypes = {}, nil, nil
+TO.char.weapon = {}; STATE.bags = {}; refresh()
+
 step("weapon: shield in off hand is skipped")
 STATE.oh = 901
 refresh()
@@ -452,7 +538,7 @@ tick()
 TO:OpenConfig()
 assertEq(TO.config.__shown, false, "options toggle closed")
 -- The walk above flipped settings; put the defaults back for later steps
-TO.char.wellFedInstanceOnly, TO.char.elixirInstanceOnly, TO.char.soulstoneInstanceOnly = true, true, true
+TO.char.wellFedWhere, TO.char.elixirWhere, TO.char.soulstoneWhere = "instance", "instance", "instance"
 TO.char.customAlways, TO.char.splitProfiles, TO.char.wholeRaid = false, false, false
 TO.char.restockAtVendor, TO.char.repairAtVendor = true, true
 TO.char.checksOutside = {}
@@ -892,7 +978,7 @@ assertEq(aiButton().urgency, nil, "missing buff: normal border")
 TO.db.warnMinutes = 3
 step("well fed")
 STATE.class = "DRUID"; TO.char.checks = {}; TO.db.onlyInInstance = false; TO.db.warnMinutes = 3
-TO.char.auto = {}; TO.char.custom = {}; STATE.level = 30; TO.char.wellFedInstanceOnly = true
+TO.char.auto = {}; TO.char.custom = {}; STATE.level = 30; TO.char.wellFedWhere = "instance"
 STATE.bags = { { id = 104, name = "Spiced Wolf Meat", count = 6, tip = "Requires Level 5\nUse: Restores 61 health over 15 sec."
     .. " Must remain seated while eating. If you spend at least 10 seconds eating you will become well fed and gain 2 Stamina and Spirit for 15 min." } }
 STATE.buffs = {}
@@ -914,11 +1000,11 @@ STATE.buffs = { ["Food"] = 10 }; refresh()
 assertEq(ids().wellfed, nil, "eating right now: no reminder")
 STATE.buffs = {}; STATE.bags = {}; refresh()
 assertEq(ids().wellfed.noItem, "Spiced Wolf Meat", "no food in bags: greyed, names the food")
-TO.char.wellFedInstanceOnly = false; STATE.instance = false; refresh()
+TO.char.wellFedWhere = "everywhere"; STATE.instance = false; refresh()
 assert(ids().wellfed, "shown everywhere when turned on")
 TO:SetEnabled("wellfed", false); refresh()
 assertEq(ids().wellfed, nil, "turned off")
-TO:SetEnabled("wellfed", true); TO.char.wellFedInstanceOnly = true
+TO:SetEnabled("wellfed", true); TO.char.wellFedWhere = "instance"
 
 step("well-rested, from the Cozy Sleeping Bag")
 local BAG = { id = 777, name = "Cozy Sleeping Bag", count = 1 }
@@ -1838,20 +1924,20 @@ C_UnitAuras.GetAuraDataByIndex = realAura; STATE.party = {}; STATE.partyBuffs = 
 
 step("a buff that doesn't run out counts, whichever aura is found first")
 STATE.class = "WARRIOR"; SPELLBOOK, FUTURE = {}, {}; fire("SPELLS_CHANGED")
-TO.char.checks = {}; TO.char.wellFedInstanceOnly = false; TO.db.warnMinutes = 5
+TO.char.checks = {}; TO.char.wellFedWhere = "everywhere"; TO.db.warnMinutes = 5
 STATE.buffs = { ["Well Fed"] = 0 }
 refresh()
 assertEq(ids()["wellfed"], nil, "a Well Fed that never expires is not 'running out'")
 STATE.buffs = { ["Well Fed"] = 60 }
 refresh()
 assert(ids()["wellfed"], "one minute left is")
-TO.char.elixirs = { { name = "Elixir of Fortitude", auras = { "Health", "Health II" } } }; TO.char.elixirInstanceOnly = false
+TO.char.elixirs = { { name = "Elixir of Fortitude", auras = { "Health", "Health II" } } }; TO.char.elixirWhere = "everywhere"
 for _, both in ipairs({ { 0, 60 }, { 60, 0 } }) do
     STATE.buffs = { ["Health"] = both[1], ["Health II"] = both[2], ["Well Fed"] = 0 }
     refresh()
     assertEq(ids()["elixir:elixir of fortitude"], nil, "elixir aura that never expires, found " .. (both[1] == 0 and "first" or "last"))
 end
-STATE.buffs = {}; TO.char.wellFedInstanceOnly = true; TO.char.elixirs = {}; TO.char.elixirInstanceOnly = true
+STATE.buffs = {}; TO.char.wellFedWhere = "instance"; TO.char.elixirs = {}; TO.char.elixirWhere = "instance"
 
 step("a refused read doesn't break the ready check reminder")
 STATE.class = "PRIEST"; SPELLBOOK, FUTURE = {}, {}; LEARN("Power Word: Fortitude"); fire("SPELLS_CHANGED")
@@ -2107,6 +2193,81 @@ assertEq(ids()["custom:sacred candle"] and ids()["custom:sacred candle"].text, "
 ToppedOffForeverDB, ToppedOffForeverCharDB = savedDB, savedChar
 fire("ADDON_LOADED", ADDON)
 refresh()
+
+step("dungeons and raids: a choice for Well Fed, elixirs and Soulstone")
+-- Saves from before 1.20.0 had true/false "Only in dungeons and raids" switches
+savedDB, savedChar = ToppedOffForeverDB, ToppedOffForeverCharDB
+ToppedOffForeverCharDB = { wellFedInstanceOnly = false, elixirInstanceOnly = true }
+fire("ADDON_LOADED", ADDON)
+assertEq(TO.char.wellFedWhere, "everywhere", "a switch that was off: everywhere")
+assertEq(TO.char.elixirWhere, "instance", "one that was on: dungeons and raids")
+assertEq(TO.char.soulstoneWhere, "instance", "never set: the default, dungeons and raids")
+assertEq(TO.char.wellFedInstanceOnly, nil, "the old setting is gone")
+assertEq(TO.char.elixirInstanceOnly, nil, "(each of them)")
+ToppedOffForeverCharDB = { wellFedWhere = "raid", wellFedInstanceOnly = false, elixirWhere = "nonsense" }
+fire("ADDON_LOADED", ADDON)
+assertEq(TO.char.wellFedWhere, "raid", "a new setting wins over an old one")
+assertEq(TO.char.elixirWhere, "instance", "a value that can't be used gets the default")
+ToppedOffForeverDB, ToppedOffForeverCharDB = savedDB, savedChar
+fire("ADDON_LOADED", ADDON)
+-- Where each choice shows
+local PLACES = { { "open world", false, nil }, { "dungeon", true, "party" }, { "raid", true, "raid" },
+    { "battleground", true, "pvp" } }
+local EXPECT = {
+    everywhere = { true, true, true, true },
+    instance = { false, true, true, true },
+    raid = { false, false, true, false },
+    dungeon = { false, true, false, true },
+}
+for where, want in pairs(EXPECT) do
+    for i, place in ipairs(PLACES) do
+        STATE.instance, STATE.instanceType = place[2], place[3]
+        TO.char.wellFedWhere = where
+        assertEq(TO:WhereOK("wellFedWhere"), want[i], where .. " in a " .. place[1])
+    end
+end
+-- The checks follow it
+STATE.class = "WARRIOR"; STATE.buffs = {}; STATE.bags = {}; TO.char.checks = {}; TO.char.auto = {}
+TO.char.elixirs = { { name = "Elixir of the Mongoose", auras = { "Elixir of the Mongoose" } } }
+TO.char.wellFedWhere, TO.char.elixirWhere = "raid", "raid"
+STATE.instance, STATE.instanceType = true, "party"; refresh()
+assertEq(ids().wellfed, nil, "raids only: no Well Fed reminder in a dungeon")
+assertEq(ids()["elixir:elixir of the mongoose"], nil, "nor an elixir one")
+STATE.instanceType = "raid"; refresh()
+assert(ids().wellfed, "raids only: Well Fed in a raid")
+assert(ids()["elixir:elixir of the mongoose"], "and the elixir")
+TO.char.wellFedWhere = "dungeon"; refresh()
+assertEq(ids().wellfed, nil, "dungeons only: not in a raid")
+STATE.instanceType = "party"; refresh()
+assert(ids().wellfed, "dungeons only: in a dungeon")
+-- Soulstone too
+STATE.class = "WARLOCK"; SPELLBOOK, FUTURE = {}, {}; LEARN("Create Soulstone (Minor)"); fire("SPELLS_CHANGED")
+STATE.party = { "party1" }; TO.char.soulstoneWhere = "raid"; refresh()
+assertEq(ids().soulstone, nil, "Soulstone raids only: not in a dungeon")
+STATE.instanceType = "raid"; refresh()
+assert(ids().soulstone, "Soulstone raids only: in a raid")
+STATE.party = {}; SPELLBOOK, FUTURE = {}, {}; fire("SPELLS_CHANGED")
+-- The choice in the options
+STATE.class = "WARRIOR"; TO:OpenConfig(); TO:ShowOptionsTab("buffs")
+local boxes = {}
+for _, w in ipairs(listWidgets()) do if w.isWhere and w:IsVisible() then boxes[w.isWhere] = w end end
+assert(boxes.wellFedWhere and boxes.elixirWhere, "a choice under Well Fed and under elixirs")
+assertEq(#boxes.wellFedWhere.keys, 4, "four choices")
+assertEq(boxes.wellFedWhere.labels[boxes.wellFedWhere.getter()], "Only in dungeons", "it shows the saved one")
+boxes.wellFedWhere.setter("raid")
+assertEq(TO.char.wellFedWhere, "raid", "picking one saves it")
+TO:OpenConfig()
+-- Copying a character saved before 1.20.0
+TO.db.chars["Old - Forever"] = { class = "WARRIOR", settings = { wellFedInstanceOnly = false, soulstoneInstanceOnly = true } }
+TO.char.wellFedWhere, TO.char.soulstoneWhere, TO.char.elixirWhere = "raid", "raid", "raid"
+assert(TO:CopySettingsFrom("Old - Forever"), "copied")
+assertEq(TO.char.wellFedWhere, "everywhere", "their old switch off: everywhere")
+assertEq(TO.char.soulstoneWhere, "instance", "their old switch on: dungeons and raids")
+assertEq(TO.char.elixirWhere, "raid", "not saved there: yours is kept")
+TO.db.chars["Old - Forever"] = nil
+TO.char.wellFedWhere, TO.char.elixirWhere, TO.char.soulstoneWhere = "instance", "instance", "instance"
+TO.char.elixirs = {}; TO.char.checks = {}; TO.char.auto = {}
+STATE.instance, STATE.instanceType = false, nil; refresh()
 
 step("position and lock are saved per character")
 savedDB, savedChar = ToppedOffForeverDB, ToppedOffForeverCharDB
@@ -2602,7 +2763,9 @@ assertEq(TO.char.checks["buff:innerfire"], nil, "off and on again: nothing saved
 TO.char.splitProfiles = true; TO.editOutside = true
 TO:ShowOptionsTab("buffs")
 assertEq(switch("Inner Fire").disabled, false, "outside: the on/off checks can be changed")
-assertEq(switch("Only in dungeons and raids").disabled, true, "shared settings are greyed out")
+local whereBox
+for _, w in ipairs(listWidgets()) do if w.isWhere == "wellFedWhere" and w:IsVisible() then whereBox = w end end
+assertEq(whereBox and whereBox.disabled, true, "shared settings are greyed out")
 click(switch("Inner Fire"))
 assertEq(TO.char.checksOutside["buff:innerfire"], false, "and an outside check is saved as outside")
 TO.char.splitProfiles, TO.editOutside, TO.char.checksOutside = false, false, {}
@@ -3039,9 +3202,11 @@ local FOREVER_FOOD = {
     { 238638, "Filet o' Flank", "Restores 2452 health over 30 sec. Must remain seated while eating. If you spend at least 10 sec eating you will become Well Fed and gain 25 Agility and 10 Stamina for 15 min.", "agi", 25 },
     { 21023, "Dirge's Kickin' Chimaerok Chops", "Restores 2452 health over 30 sec. Must remain seated while eating. If you spend at least 10 seconds eating you will become well fed and gain 25 Stamina for 15 min.", "sta", 25 },
     { 16971, "Clamlette Surprise", "Restores 1338 health over 30 sec. Must remain seated while eating. If you spend at least 10 seconds eating you will become well fed and gain 12 Stamina and Spirit for 15 min.", "spi", 12 },
-    -- Not stat food: profession skill or movement speed only
-    { 8957, "Spinefin Halibut", "Restores 1338 health over 30 sec. " .. FS .. "18 Fishing Skill" .. XP },
-    { 267341, "Sweetpaw Jam", "Restores 2065 health over 30 sec. " .. FS .. "15% movement speed while in Hyjal" .. XP },
+    -- Profession skill or movement speed only: experience food (and still plain food)
+    { 8957, "Spinefin Halibut", "Restores 1338 health over 30 sec. " .. FS .. "18 Fishing Skill" .. XP, "xp", 5 },
+    { 267341, "Sweetpaw Jam", "Restores 2065 health over 30 sec. " .. FS .. "15% movement speed while in Hyjal" .. XP, "xp", 5 },
+    -- Not stat food: no Well Fed at all
+    { 4599, "Cured Ham Steak", "Restores 1392 health over 30 sec. Must remain seated while eating." },
 }
 STATE.class = "ROGUE"; STATE.level = 60; STATE.buffs = {}; STATE.talents = nil; STATE.roles = {}
 TO.char.auto = {}; TO.char.statFocus = nil
@@ -3055,8 +3220,10 @@ for _, f in ipairs(FOREVER_FOOD) do
     if f[4] then
         assert(k.stats, f[2] .. " is read as stat food")
         assertEq(k.stats[f[4]], f[5], f[2] .. ": " .. f[4])
-        assertEq(k.food, nil, f[2] .. " isn't taken for plain food")
-        assertEq(k.water, nil, f[2] .. " isn't taken for water")
+        if f[4] ~= "xp" then
+            assertEq(k.food, nil, f[2] .. " isn't taken for plain food")
+            assertEq(k.water, nil, f[2] .. " isn't taken for water")
+        end
     else
         assertEq(k.stats, nil, f[2] .. " has no stat to track")
     end
@@ -3103,6 +3270,46 @@ TO.char.auto = {}; refresh()
 assertEq(TO.char.auto.statfood.name, "Plated Armorfish", "protection paladin: armor food")
 STATE.talents = nil; STATE.bags = {}; TO.char.auto = {}; refresh()
 
+step("experience-only Well Fed food (Bristle Whisker Catfish) while leveling")
+-- Forever's own tooltip (warcraft.wiki.gg, Forever version of item 4593)
+local CATFISH = { id = 4593, name = "Bristle Whisker Catfish", count = 10, tip = "Requires Level 15\nUse: Restores 531 "
+    .. "health over 24 sec. Must remain seated while eating. If you spend at least 10 seconds eating you will become "
+    .. "well fed and gain 8 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%." }
+local STEAK = { id = 250072, name = "Swiftstrike Steak", count = 3, tip = "Requires Level 55\nUse: "
+    .. FOREVER_FOOD[6][3] }
+STATE.class = "ROGUE"; STATE.level = 30; STATE.maxLevel = 60; STATE.buffs = {}
+TO.char.auto = {}; TO.char.statFocus = nil; TO.char.checks = {}; TO.char.wellFedWhere = "everywhere"
+STATE.bags = { CATFISH }
+refresh()
+local ck = TO:ItemKind(4593)
+assert(ck.stats and ck.xpOnly, "the catfish is read as experience food")
+assertEq(ck.stats.xp, 5, "5% experience")
+assertEq(ck.food, 531, "and it's still food")
+assertEq(TO.char.auto.statfood and TO.char.auto.statfood.name, "Bristle Whisker Catfish", "leveling: it's your Well Fed food")
+assertEq(TO.char.auto.food and TO.char.auto.food.name, "Bristle Whisker Catfish", "and your normal food")
+local wf = ids()["wellfed"]
+assert(wf, "Well Fed reminder while leveling")
+assertEq(wf.action and wf.action.use, "item:4593", "the click eats the catfish")
+assertEq(wf.icon, "item:Bristle Whisker Catfish", "its icon")
+assert(wf.detail:find("Eat Bristle Whisker Catfish (10 in your bags)", 1, true), "its name and count in the tooltip")
+-- A food with a real stat wins, whatever its stat
+STATE.level = 58; STATE.bags = { CATFISH, STEAK }; TO.char.auto = {}; refresh()
+assertEq(TO.char.auto.statfood.name, "Swiftstrike Steak", "real stat food comes first")
+STATE.class = "MAGE"; STATE.bags = { CATFISH }; TO.char.auto = {}; refresh()
+STATE.bags = { CATFISH, STEAK }; refresh()
+assertEq(TO.char.auto.statfood.name, "Swiftstrike Steak", "even a stat your class doesn't use beats experience only")
+-- A stat you picked yourself: not experience food
+STATE.class = "ROGUE"; STATE.bags = { CATFISH }; TO.char.auto = {}; TO:SetStatFocus("agi"); refresh()
+assertEq(TO.char.auto.statfood, nil, "a picked stat: the catfish isn't taken")
+TO:SetStatFocus(nil); refresh()
+assertEq(TO.char.auto.statfood and TO.char.auto.statfood.name, "Bristle Whisker Catfish", "back on Automatic")
+-- At the level cap there's no experience to gain: it's dropped
+STATE.level = 60; refresh()
+assertEq(TO.char.auto.statfood, nil, "level cap: the catfish stops being Well Fed food")
+assertEq(TO.char.auto.food and TO.char.auto.food.name, "Bristle Whisker Catfish", "but it's still your food")
+assertEq(ids()["wellfed"] and ids()["wellfed"].action, nil, "no catfish to eat for Well Fed")
+STATE.level = nil; STATE.maxLevel = nil; STATE.bags = {}; TO.char.auto = {}; TO.char.wellFedWhere = "instance"; refresh()
+
 step("Forever elixirs and flasks without Elixir or Flask in their name")
 STATE.class = "WARRIOR"
 STATE.bags = { { id = 8410, name = "R.O.I.D.S.", count = 2, spell = "Rage of Ages" },
@@ -3120,12 +3327,12 @@ assert(names["Distilled Firewater"], "Distilled Firewater listed")
 assert(names["Flask of Natural Aggression"], "Forever flask listed")
 assertEq(names["Flask of Stormwind Tawny"], nil, "Flask of Stormwind Tawny is just a drink")
 assertEq(names["Haunch of Meat"], nil, "food isn't an elixir")
-TO.char.elixirs = {}; TO.char.elixirInstanceOnly = false
+TO.char.elixirs = {}; TO.char.elixirWhere = "everywhere"
 TO:TrackElixir("R.O.I.D.S.", true); refresh()
 assert(ids()["elixir:r.o.i.d.s."], "R.O.I.D.S. missing: reminder")
 STATE.buffs = { ["Rage of Ages"] = 3000 }; refresh()
 assertEq(ids()["elixir:r.o.i.d.s."], nil, "its buff found by its spell name")
-TO.char.elixirs = {}; TO.char.elixirInstanceOnly = true; STATE.buffs = {}; STATE.bags = {}; refresh()
+TO.char.elixirs = {}; TO.char.elixirWhere = "instance"; STATE.buffs = {}; STATE.bags = {}; refresh()
 
 step("conjured water and food are used first")
 STATE.class = "PRIEST"; SPELLBOOK, FUTURE = {}, {}; fire("SPELLS_CHANGED")
