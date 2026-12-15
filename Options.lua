@@ -755,7 +755,7 @@ local function BuildSuppliesTab(self, ctx, class)
     -- right now, or the last one you carried when you have none
     local function slotText(slot)
         local a = self.char.auto[slot.key]
-        local kind = slot.label:lower()
+        local kind = slot.kind or slot.label:lower()
         if not a then return "|cff808080No " .. kind .. " in your bags yet|r" end
         local e = self.bag and self.bag[a.name:lower()]
         if e and e.count > 0 then return "Best " .. kind .. " in your bags: " .. a.name end
@@ -1079,7 +1079,7 @@ local function BuildDisplayTab(p)
     Setting(rem, "Hide in combat", 284, -56, "hideInCombat",
         "Reminders can only change out of combat, so hiding them in combat keeps things tidy.")
     Setting(rem, "Keep potions in combat", 308, -82, "combatBar",
-        "While the reminders are hidden in combat, your potions, mana gem, Healthstone, bandage, ammo and the items you "
+        "While the reminders are hidden in combat, your potions, mana gem, Demonic Rune, Healthstone, bandage, ammo and the items you "
         .. "mark Combat (Supplies tab) stay on screen in one row, with live counts and cooldowns. "
         .. "Needs Hide in combat on.", function() return TO.db.hideInCombat end)
     local reset = FlatButton(rem, "Reset position", 130)

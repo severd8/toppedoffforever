@@ -1037,8 +1037,8 @@ function TO:CheckReagents(list)
 end
 
 ---------------------------------------------------------------------------
--- Auto-tracked items: the best food, water, stat food, bandage, healing potion
--- and mana potion in your bags. Items are recognized from their tooltip text
+-- Auto-tracked items: the best food, water, stat food, bandage, healing potion,
+-- mana potion and Demonic Rune in your bags. Items are recognized from their tooltip text
 -- ("Restores 294 health over 21 sec... while eating"), and the biggest one you're
 -- high enough level for wins. Once picked, an item stays tracked even when you
 -- run out (that's when you need the reminder), until something better shows up.
@@ -1050,7 +1050,14 @@ TO.AUTO_SLOTS = {
     { key = "bandage",  label = "Bandage",        min = 20 },
     { key = "healing",  label = "Healing potion", min = 5 },
     { key = "mana",     label = "Mana potion",    min = 5, mana = true },
+    -- Demonic and Dark Runes: mana for life, on their own cooldown (not the potions'),
+    -- so they're stocked and used alongside mana potions. "kind" is how the text names it.
+    { key = "rune",     label = "Demonic Rune",   min = 5, mana = true, kind = "Demonic or Dark Rune",
+      notSold = true },   -- drops only: no vendor sells them
 }
+-- Known by item ID, so they're found in every game language: Demonic Rune, Dark Rune
+-- ("Restores 900 to 1500 mana at the cost of 600 to 1000 life.")
+TO.RUNE_IDS = { [12662] = true, [20520] = true }
 -- Slots whose click uses conjured food or water first, when you carry any (free, and it fades)
 TO.CONJURED_FIRST = { food = true, water = true }
 TO.MANA_CLASSES = { DRUID = true, HUNTER = true, MAGE = true, PALADIN = true, PRIEST = true,
@@ -1244,6 +1251,10 @@ end
 
 function TO:ItemKind(id)
     if itemKinds[id] then return itemKinds[id] end
+    if self.RUNE_IDS[id] then
+        itemKinds[id] = { level = 0, rune = 1200 }   -- both restore 900 to 1500 mana
+        return itemKinds[id]
+    end
     if IsGear(id) then
         itemKinds[id] = { level = 0 }   -- nothing it's good for
         return itemKinds[id]
@@ -1265,7 +1276,7 @@ function TO:ItemKind(id)
     else
         self:EnglishKind(text, k)
     end
-    if not (k.food or k.water or k.bandage or k.healing or k.mana or k.stats) then
+    if not (k.food or k.water or k.bandage or k.healing or k.mana or k.rune or k.stats) then
         -- Nothing to track, as far as this tooltip says. Look again for a while.
         u = u or { first = now }
         u.at, u.k = now, k
@@ -1333,7 +1344,8 @@ function TO:EnglishKind(text, k)
     local mLo, mHi = text:match("restores " .. AMOUNT .. " to " .. AMOUNT .. " mana")
     hLo, hHi, mLo, mHi = Amount(hLo), Amount(hHi), Amount(mLo), Amount(mHi)
     if hLo and hHi and not mLo then k.healing = (hLo + hHi) / 2 end
-    if mLo and mHi and not hLo then k.mana = (mLo + mHi) / 2 end
+    -- Mana "at the cost of" life is a rune, not a mana potion (runes are known by ID: RUNE_IDS)
+    if mLo and mHi and not hLo and not text:find("at the cost of", 1, true) then k.mana = (mLo + mHi) / 2 end
 end
 
 -- Other game languages: the kind comes from the item's "Use:" spell, whose name the game
@@ -2434,14 +2446,15 @@ function TO:CheckAutoItems(list)
                 local r = { id = id, label = cj and cj.name or name,
                     icon = (cj and (cj.icon or ItemIcon(cj.id))) or (e and e.icon) or ItemIcon(e and e.id or a.id) or self:ItemIconByName(name),
                     text = have .. "/" .. min, low = low, stocked = not low, ownItem = true,
-                    detail = detail .. "\nAuto-tracked: best " .. slot.label:lower() }
+                    detail = detail .. "\nAuto-tracked: best " .. (slot.kind or slot.label:lower()) }
                 if cj then r.detail = r.detail .. "\nConjured first: it's free and it fades" end
                 if not e then
                     -- None of the kind left: greyed out, so it doesn't look like you carry it,
                     -- and Shift + right-click stops tracking it for good (TO:ForgetAuto)
                     r.forget = slot.key
                     if not cj then r.noItem = a.name end
-                    r.detail = r.detail .. "\nOut of " .. a.name .. ". Buy more, or Shift + right-click to stop tracking it"
+                    r.detail = r.detail .. "\nOut of " .. a.name .. (slot.notSold and ". Get more" or ". Buy more")
+                        .. ", or Shift + right-click to stop tracking it"
                 end
                 local use = cj or e
                 if use then
@@ -3182,7 +3195,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Combat bar: while the reminders hide in combat, your healing and mana potions,
--- Healthstone and bandage stay on screen in one row where the reminders were.
+-- mana gem, Demonic Rune, Healthstone and bandage stay on screen in one row where the reminders were.
 -- Its icons are set up before combat (WoW doesn't allow it during combat); the
 -- counts and cooldowns keep updating in combat.
 ---------------------------------------------------------------------------
@@ -3190,6 +3203,7 @@ TO.COMBAT_SLOTS = {
     { key = "healing", label = "Healing potion" },
     { key = "mana", label = "Mana potion", mana = true },
     { key = "managem", label = "Mana gem", mana = true },
+    { key = "rune", label = "Demonic Rune", mana = true },
     { key = "healthstone", label = "Healthstone" },
     { key = "bandage", label = "Bandage" },
 }

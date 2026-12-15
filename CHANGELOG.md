@@ -1,3 +1,8 @@
+## 1.21.0
+
+- **Demonic Runes.** Demonic Runes (and Dark Runes, which do the same thing) now have their own row on the Supplies tab, for every class that uses mana. The icon shows how many you carry against your minimum (5 to start, change it with Min), and clicking it uses one. In combat the rune sits on the combat bar next to your mana potion, with its count and cooldown. Runes are on their own cooldown, separate from potions, so you can use both in a fight.
+- **A rune is no longer mistaken for a mana potion.** Before, a Demonic Rune could take your mana potion's place, since it restores the same mana as a Superior Mana Potion. Now your mana potion row only ever shows a real potion.
+
 ## 1.20.0
 
 - **Rogues: a poison and a sharpening stone on the same weapon.** On Forever, poisons stack with sharpening stones and weightstones. Type both in a weapon's box with a comma between them, like "Instant Poison, Dense Sharpening Stone" (Buffs tab, Weapon enhancement), and each gets its own icon when it's missing or running out. Clicking an icon applies that one. ToppedOff also now reads every enhancement on a weapon instead of just one, so a stone on top of your poison is seen correctly.

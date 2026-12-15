@@ -2597,6 +2597,65 @@ assertEq(combatNames(), "Mana Ruby,Thistle Tea", "and an item you marked")
 TO:OpenConfig(); TO:ShowOptionsTab("supplies"); TO:OpenConfig()
 TO:RemoveCustom("Thistle Tea"); STATE.bags = {}
 
+step("Demonic and Dark Runes: their own slot, not a mana potion")
+STATE.class = "WARLOCK"; STATE.level = 60; TO.char.auto = {}; TO.char.custom = {}; TO.char.checks = {}
+TO.char.autoMins = {}; TO.char.customAlways = false
+local RUNE_TIP = "Binds when picked up\nUse: Restores 900 to 1500 mana at the cost of 600 to 1000 life. (2 Min Cooldown)"
+STATE.bags = {
+    { id = 12662, name = "Demonic Rune", count = 3, tip = RUNE_TIP },
+    { id = 6149, name = "Greater Mana Potion", count = 5, tip = "Requires Level 31\nUse: Restores 700 to 900 mana." },
+}
+refresh()
+assertEq(TO.char.auto.rune and TO.char.auto.rune.name, "Demonic Rune", "the rune has its own slot")
+assertEq(TO.char.auto.mana and TO.char.auto.mana.name, "Greater Mana Potion",
+    "the rune (1200 mana) doesn't take the mana potion slot from an 800 potion")
+assertEq(TO.char.auto.rune.min, 5, "rune min 5")
+R = ids()
+assertEq(R["auto:rune"].text, "3/5", "3 of 5 runes")
+assert(R["auto:rune"].detail:find("best Demonic or Dark Rune", 1, true), "named as runes")
+assertEq(R["auto:rune"].action.use, "item:12662", "click uses the rune")
+-- Dark Rune does the same: both count, and the slot keeps the one it's on
+table.insert(STATE.bags, { id = 20520, name = "Dark Rune", count = 4, tip = RUNE_TIP })
+TO.char.auto.rune.min = 10; refresh()
+assertEq(ids()["auto:rune"].text, "7/10", "Demonic and Dark Runes count together")
+-- Without a mana potion, the rune still isn't taken for one (read by its tooltip too)
+STATE.bags = { { id = 12662, name = "Demonic Rune", count = 3, tip = RUNE_TIP } }
+TO.char.auto = {}; refresh()
+assertEq(TO.char.auto.mana, nil, "a rune is never the mana potion")
+assertEq(TO.char.auto.rune.name, "Demonic Rune", "it's the rune")
+-- A rune an older version put in the mana potion slot is taken out of it
+TO.char.auto = { mana = { name = "Demonic Rune", id = 12662, score = 1200, min = 5 } }; refresh()
+assertEq(TO.char.auto.mana, nil, "an old rune in the mana potion slot is dropped")
+assertEq(TO.char.autoMins.mana, 5, "its Min is kept")
+-- Same in another game language: known by its item ID
+STATE.locale = "deDE"; TO.char.auto = {}
+STATE.bags = { { id = 20520, name = "Dunkle Rune", count = 2, tip = "Benutzen: Stellt 900 bis 1500 Mana wieder her." } }
+refresh()
+assertEq(TO.char.auto.rune and TO.char.auto.rune.name, "Dunkle Rune", "German client: found by item ID")
+STATE.locale = nil
+-- Out of runes: the slot stays, greyed, and says to get more (no vendor sells them)
+STATE.bags = {}; TO.char.auto = { rune = { name = "Demonic Rune", id = 12662, score = 1200, min = 5 } }
+refresh()
+R = ids()
+assertEq(R["auto:rune"].text, "0/5", "none left")
+assert(R["auto:rune"].detail:find("Get more", 1, true) and not R["auto:rune"].detail:find("Buy more", 1, true),
+    "runes drop: get more, not buy more")
+-- Warriors and Rogues don't track them
+STATE.class = "WARRIOR"; STATE.bags = { { id = 12662, name = "Demonic Rune", count = 3, tip = RUNE_TIP } }
+TO.char.auto = {}; refresh()
+assertEq(TO.char.auto.rune, nil, "no mana, no rune slot")
+STATE.class = "WARLOCK"
+-- On the combat bar, after the mana potion
+STATE.bags = {
+    { id = 12662, name = "Demonic Rune", count = 3, tip = RUNE_TIP },
+    { id = 6149, name = "Greater Mana Potion", count = 5, tip = "Requires Level 31\nUse: Restores 700 to 900 mana." },
+}
+TO.char.auto = {}; refresh(); TO:ScanBags()
+local cnames = {}
+for _, it in ipairs(TO:CombatItems()) do cnames[#cnames + 1] = it.name end
+assertEq(table.concat(cnames, ","), "Greater Mana Potion,Demonic Rune", "the rune is on the combat bar")
+STATE.bags = {}; TO.char.auto = {}
+
 step("ammo on the combat bar only when you're low")
 STATE.class = "HUNTER"; TO.char.auto = {}; TO.char.custom = {}; TO.char.checks = {}
 TO.db.shown = true; TO.db.hideInCombat = true; TO.db.combatBar = true; TO.db.onlyInInstance = false
