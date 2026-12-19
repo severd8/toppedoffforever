@@ -666,6 +666,10 @@ local function BuildBuffsTab(self, ctx, class)
             ctx.row()
         end
         if class == "ROGUE" then
+            ctx.fit(ctx.toggle("weapon:stone", "Stone or oil too, apart from the poison", true, nil,
+                "With just a poison set (or nothing), a sharpening stone, weightstone or oil in your bags "
+                .. "for that weapon gets its own icon, apart from the poison."))
+            ctx.row()
             ctx.fit(ctx.toggle("charges", "Warn when poison charges run low", true))
             local box = ctx.reagentMin("charges", self.CHARGES_DEFAULT_MIN)
             T.Tooltip(box, "Charges", "You're warned when a poison has fewer charges than this. "

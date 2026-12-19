@@ -1,3 +1,7 @@
+## 1.22.0
+
+- **Rogues: poisons and sharpening stones tracked separately.** You no longer have to type both into the weapon box. With Instant Poison set (the default) or the box left blank, a sharpening stone, weightstone or oil in your bags now gets its own icon next to the poison, with its own timer. Before, a stone on your weapon counted as your poison, so you weren't told your poison was missing or running out. Now the poison icon only goes away when a poison is on, and the stone icon only when a stone is on. Don't want stone reminders? Turn off "Stone or oil too, apart from the poison" on the Buffs tab under Weapon enhancement. No stone in your bags means no stone icon, so nothing changes if you don't use them.
+
 ## 1.21.0
 
 - **Demonic Runes.** Demonic Runes (and Dark Runes, which do the same thing) now have their own row on the Supplies tab, for every class that uses mana. The icon shows how many you carry against your minimum (5 to start, change it with Min), and clicking it uses one. In combat the rune sits on the combat bar next to your mana potion, with its count and cooldown. Runes are on their own cooldown, separate from potions, so you can use both in a fight.

@@ -241,6 +241,7 @@ assertEq(wb.__attrs.type, "macro", "weapon uses a macro")
 assertEq(wb.__attrs.macrotext, "/use Instant Poison III\n/use 17", "poison on off hand")
 assertEq(r["reagent:flash"].text, "1/5", "flash powder low")
 STATE.enchant = { mh = 30 * 60 * 1000, oh = 60 * 1000 }
+STATE.charges = { mh = 80, oh = 80 }   -- poisons have charges
 refresh()
 r = ids()
 assertEq(r["weapon:mh"], nil, "fresh poison fine")
@@ -306,7 +307,7 @@ assert(r["weapon:mh:2"].detail:find("No stone or oil on it", 1, true), "its tool
 local stoneBtn
 for _, b in ipairs(TO.buttons) do if b.reminder and b.reminder.id == "weapon:mh:2" then stoneBtn = b end end
 assertEq(stoneBtn and stoneBtn.__attrs.macrotext, "/use Dense Sharpening Stone\n/use 16", "its click puts the stone on the main hand")
-assertEq(r["weapon:oh:2"], nil, "one item on the off hand: one icon")
+assert(r["weapon:oh:2"], "just a poison on the off hand: the stone in your bags gets an icon too")
 -- Poison on (it has charges): only the stone is missing
 STATE.enchants = { mh = { { 1800000, 80 } }, oh = {} }; refresh()
 r = ids()
@@ -329,10 +330,11 @@ STATE.enchants = { mh = { { 1800000, 0 }, { 1800000, 6 } }, oh = { { 1800000, 80
 r = ids()
 assertEq(r["weapon:mh"] and r["weapon:mh"].text, "6c", "the poison low on charges")
 assertEq(r["weapon:mh:2"], nil, "the stone is fine")
--- One item set: any enhancement counts, as before
+-- Just a poison set: a stone on the weapon doesn't count as the poison (issue #14)
 TO.char.weapon.mh = "Instant Poison"
 STATE.enchants = { mh = { { 1800000, 0 } }, oh = { { 1800000, 80 } } }; refresh()
-assertEq(ids()["weapon:mh"], nil, "one item: whatever's on the weapon counts")
+assert(ids()["weapon:mh"], "a Rogue's poison: a stone on the weapon isn't the poison")
+assertEq(ids()["weapon:mh:2"], nil, "and the stone is on")
 -- Two that can't go together: only the first is used
 assertEq(#TO:WeaponWants("Instant Poison, Deadly Poison"), 1, "two poisons: just the first")
 assertEq(#TO:WeaponWants("Dense Sharpening Stone, Brilliant Wizard Oil"), 1, "a stone and an oil: just the first")
@@ -1519,7 +1521,8 @@ assertEq(ids()["buff:fearward"], nil, "Fear Ward off by default")
 STATE.buffs.Shadowguard = 400; refresh()
 assertEq(ids()["buff:shadowguard"], nil, "Shadowguard up")
 -- Options list only the racials you have
-TO:OpenConfig(); TO:ShowOptionsTab("buffs")
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("buffs")
 local sawTouch, sawGuard = false, false
 for _, f in ipairs(ALL_FRAMES) do
     if f.__kind == "FontString" and f:IsVisible() and f.__text then
@@ -1616,7 +1619,8 @@ local function optionsRow(text)
         end
     end
 end
-TO:OpenConfig(); TO:ShowOptionsTab("buffs")
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("buffs")
 assert(optionsRow("Mark of the Wild"), "the options list your castable buffs")
 assertEq(optionsRow("Omen of Clarity"), nil, "and leave out the passive one")
 TO:OpenConfig()
@@ -2948,7 +2952,8 @@ assertEq(wbtn.urgency, "expiring", "orange: the border follows its own time too"
 TO.char.warn["buff:fortitude"] = 0; STATE.buffs["Power Word: Fortitude"] = 30; refresh()
 assertEq(ids()["buff:fortitude"], nil, "0: only once it's gone")
 TO.char.warn = {}
-TO:OpenConfig(); TO:ShowOptionsTab("buffs")
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("buffs")
 local warnBox
 for _, w in ipairs(listWidgets()) do
     if w.__kind == "EditBox" and w:IsVisible() and w.__text == "3" and not warnBox then warnBox = w end
@@ -3430,5 +3435,91 @@ wr = ids()["auto:water"]
 assertEq(wr.action.use, "item:1645", "no conjured water: the bought one")
 assertEq(wr.text, "17/20", "17 of 20")
 STATE.bags = {}; TO.char.auto = {}; TO.char.customAlways = false
+
+step("weapon: a Rogue's poison and stone tracked apart (issue #14)")
+-- Just Instant Poison set (the default) or nothing set: a stone in your bags gets its own
+-- icon, and a stone on the weapon never stands in for the missing poison.
+STATE.class = "ROGUE"; STATE.level = 60; STATE.mh, STATE.oh = 900, 901
+STATE.weaponTypes = { [900] = 15, [901] = 4 }   -- a dagger and a mace
+STATE.bags = { { id = 12, name = "Instant Poison III", count = 5 },
+    { id = 12404, name = "Dense Sharpening Stone", count = 4 }, { id = 12643, name = "Dense Weightstone", count = 4 } }
+TO.char.checks = {}; TO.char.mins = {}; TO.char.weapon = {}
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].action.item, "Instant Poison III", "nothing on: the poison")
+assertEq(r["weapon:mh:2"] and r["weapon:mh:2"].action.item, "Dense Sharpening Stone", "and the stone, apart")
+assertEq(r["weapon:mh:2"].action.slot, 16, "on the main hand")
+assertEq(r["weapon:oh:2"] and r["weapon:oh:2"].action.item, "Dense Weightstone", "a weightstone for the mace")
+-- Stone on, poison not: the poison is still asked for (it used to count as done)
+STATE.enchants = { mh = { { 1800000, 0 } }, oh = {} }; refresh()
+r = ids()
+assert(r["weapon:mh"], "a stone on the weapon isn't the poison")
+assert(r["weapon:mh"].detail:find("No poison on it", 1, true), "the tooltip says the poison is missing")
+assertEq(r["weapon:mh:2"], nil, "the stone is on")
+-- Poison on, stone not
+STATE.enchants = { mh = { { 1800000, 80 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "the poison is on")
+assert(r["weapon:mh:2"], "the stone isn't")
+-- Each runs out on its own clock
+STATE.enchants = { mh = { { 1800000, 80 }, { 60 * 1000, 0 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "the poison has time")
+assertEq(r["weapon:mh:2"] and r["weapon:mh:2"].text, "1m", "the stone's own time")
+STATE.enchants = { mh = { { 60 * 1000, 80 }, { 1800000, 0 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].text, "1m", "the poison's own time, not the stone's")
+assertEq(r["weapon:mh:2"], nil, "the stone has time")
+-- Blank and Instant Poison set work the same
+TO.char.weapon = { mh = "Instant Poison" }
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+assert(ids()["weapon:mh:2"], "Instant Poison set: the stone too")
+TO.char.weapon = { mh = "" }; refresh()
+assertEq(ids()["weapon:mh"] and ids()["weapon:mh"].action.item, "Instant Poison III", "blank: the poison from your bags")
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].action.item, "Dense Sharpening Stone", "and the stone")
+-- No stone in your bags: just the poison, as before
+TO.char.weapon = {}
+STATE.bags = { { id = 12, name = "Instant Poison III", count = 5 } }; refresh()
+assert(ids()["weapon:mh"], "no stone carried: the poison")
+assertEq(ids()["weapon:mh:2"], nil, "and no stone icon")
+STATE.bags = { { id = 12404, name = "Dense Sharpening Stone", count = 4 } }; refresh()
+assertEq(ids()["weapon:mh"] and ids()["weapon:mh"].action, nil, "no poison carried: the poison icon has nothing to click")
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].action.item, "Dense Sharpening Stone", "the stone is still asked for")
+-- The switch turns the stone off; the poison stays matched on its own
+STATE.bags = { { id = 12, name = "Instant Poison III", count = 5 },
+    { id = 12404, name = "Dense Sharpening Stone", count = 4 } }
+TO.char.checks["weapon:stone"] = false
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+assertEq(ids()["weapon:mh:2"], nil, "stone switched off: no stone icon")
+assert(ids()["weapon:mh"], "just the poison")
+STATE.enchants = { mh = { { 1800000, 0 } }, oh = {} }; refresh()
+assert(ids()["weapon:mh"], "a stone on the weapon still isn't the poison")
+assert(ids()["weapon:mh"].detail:find("No poison on it", 1, true), "and its tooltip says so")
+TO.char.checks["weapon:stone"] = nil
+-- Below level 20: no poisons, one icon for the stone, as before
+STATE.level = 15; STATE.enchants = { mh = {}, oh = {} }; refresh()
+assertEq(ids()["weapon:mh"] and ids()["weapon:mh"].action.item, "Dense Sharpening Stone", "below 20: the stone")
+assertEq(ids()["weapon:mh:2"], nil, "one icon")
+STATE.level = 60
+-- Other classes: one item, any enhancement counts, as before
+STATE.class = "WARRIOR"; refresh()
+assertEq(ids()["weapon:mh"] and ids()["weapon:mh"].action.item, "Dense Sharpening Stone", "a Warrior: the stone")
+assertEq(ids()["weapon:mh:2"], nil, "one icon")
+STATE.enchants = { mh = { { 1800000, 0 } }, oh = {} }; refresh()
+assertEq(ids()["weapon:mh"], nil, "whatever's on counts")
+STATE.class = "ROGUE"
+-- /topoff check names both
+SlashCmdList.TOPPEDOFFFOREVER("check")
+assert(lastLog("Main hand: automatic — found Dense Sharpening Stone"), "/topoff check names the stone")
+-- The switch is on the Buffs tab for Rogues
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("buffs")
+assert(switch("Stone or oil too"), "Buffs tab: the stone switch")
+assertEq(switch("Stone or oil too"):IsOn(), true, "on to start")
+click(switch("Stone or oil too"))
+assertEq(TO:IsEnabled("weapon:stone", true), false, "a click turns it off")
+click(switch("Stone or oil too"))
+TO.char.checks = {}; TO.char.weapon = {}; STATE.enchants = nil; STATE.enchant = {}
+STATE.weaponTypes, STATE.bags, STATE.oh = nil, {}, nil; refresh()
 
 print("ALL TESTS PASSED")

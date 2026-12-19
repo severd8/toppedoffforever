@@ -640,8 +640,9 @@ local function HasWeapon(slot)
 end
 
 -- The weapon enhancement in your bags for the weapon in a slot (16 main hand, 17 off
--- hand), when you haven't set one yourself. nil when there's none.
-function TO:AutoWeaponItem(slot)
+-- hand), when you haven't set one yourself. nil when there's none. only = "poison": just
+-- poisons; "other": just stones and oils (a Rogue tracks the two apart).
+function TO:AutoWeaponItem(slot, only)
     local weapon = Num(GetInventoryItemID("player", slot))
     if not weapon then return nil end
     local sub = Num(select(7, C_Item.GetItemInfoInstant(weapon)))
@@ -653,6 +654,8 @@ function TO:AutoWeaponItem(slot)
                 local ok = (w.fits == "sharp" and (sub == nil or SHARP[sub]))
                     or (w.fits == "blunt" and (sub == nil or BLUNT[sub]))
                     or w.oil or (w.rogue and rogue)
+                if only == "poison" then ok = ok and w.rogue
+                elseif only == "other" then ok = ok and not w.rogue end
                 if ok then
                     if w.oil then
                         if not bestOil or e.id > bestOil.id then bestOil = e end
@@ -879,7 +882,11 @@ end
 -- or oil stack on Forever; two poisons or two stones don't): otherwise only the first
 -- is used. A Rogue below level 20 has no poisons yet, so they're left out. { "" } =
 -- nothing set (whatever's in your bags, AutoWeaponItem).
-function TO:WeaponWants(text)
+-- A Rogue of 20 or more tracks a poison and a stone apart without typing both: with just a
+-- poison set (the default) or nothing set, a stone or oil in your bags for this weapon is
+-- added as a second item (name "", poison false), unless "weapon:stone" is off. With
+-- nothing set, the first is any poison you carry (name "", poison true).
+function TO:WeaponWants(text, slot)
     local wants = {}
     for part in (text or ""):gmatch("[^,]+") do
         part = part:gsub("^%s+", ""):gsub("%s+$", "")
@@ -890,10 +897,17 @@ function TO:WeaponWants(text)
             end
         end
     end
-    if #wants == 0 then return { { name = "" } } end
     if #wants > 2 or (#wants == 2 and wants[1].poison == wants[2].poison) then
         wants = { wants[1] }
     end
+    if self:CanUsePoisons() then
+        if #wants == 0 then wants = { { name = "", poison = true } } end
+        if #wants == 1 and wants[1].poison and self:IsEnabled("weapon:stone", true)
+            and slot and self:AutoWeaponItem(slot, "other") then
+            wants[2] = { name = "", poison = false }
+        end
+    end
+    if #wants == 0 then return { { name = "" } } end
     return wants
 end
 
@@ -909,12 +923,15 @@ function TO:CheckWeapons(list)
         local warn = self:WarnSecs(id)
         local enchants = self:IsEnabled(id, true) and HasWeapon(h.slot) and self:WeaponEnchants(h.key)
         if enchants then
-            local wants = cfg.kind == "item" and self:WeaponWants(cfg[h.key]) or { { name = "" } }
+            local wants = cfg.kind == "item" and self:WeaponWants(cfg[h.key], h.slot) or { { name = "" } }
             for i, want in ipairs(wants) do
                 -- One item: any enhancement on the weapon counts. A poison and a stone: the
-                -- poison is the one with charges, the stone or oil the one without.
+                -- poison is the one with charges, the stone or oil the one without. A Rogue's
+                -- poison is always matched that way, so a stone on the weapon never hides a
+                -- missing poison (GitHub issue #14).
                 local e = enchants[1]
-                if #wants > 1 then
+                local typed = #wants > 1 or (want.poison ~= nil and self:CanUsePoisons())
+                if typed then
                     e = nil
                     for _, x in ipairs(enchants) do
                         if (x.charges > 0) == want.poison then e = x break end
@@ -937,7 +954,8 @@ function TO:CheckWeapons(list)
                         end
                     elseif want.name == "" then
                         -- Nothing set: whatever stone, oil or poison you carry for this weapon
-                        local item = self:AutoWeaponItem(h.slot)
+                        local only = want.poison == true and "poison" or want.poison == false and "other" or nil
+                        local item = self:AutoWeaponItem(h.slot, only)
                         if item then
                             r.label = h.label .. ": " .. item.name
                             r.icon = item.icon
@@ -964,7 +982,7 @@ function TO:CheckWeapons(list)
                             r.detail = "Runs out in " .. FormatTime(left)
                             r.expires = left
                         else
-                            r.detail = #wants > 1 and ("No " .. (want.poison and "poison" or "stone or oil") .. " on it")
+                            r.detail = typed and ("No " .. (want.poison and "poison" or "stone or oil") .. " on it")
                                 or "No weapon enhancement"
                         end
                         if r.noItem then r.detail = r.detail .. "\nNo " .. r.noItem .. " in your bags" end
@@ -3842,10 +3860,13 @@ function TO:Check()
     else
         for _, key in ipairs({ "mh", "oh" }) do
             local label = key == "mh" and "Main hand" or "Off hand"
-            for _, want in ipairs(self:WeaponWants(w[key])) do
+            local slot = key == "mh" and 16 or 17
+            for _, want in ipairs(self:WeaponWants(w[key], slot)) do
                 if want.name == "" then
-                    local item = self:AutoWeaponItem(key == "mh" and 16 or 17)
+                    local only = want.poison == true and "poison" or want.poison == false and "other" or nil
+                    local item = self:AutoWeaponItem(slot, only)
                     print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
+                        or (only == "poison" and "no poison in your bags")
                         or "no sharpening stone, weightstone or oil in your bags"))
                 else
                     local item = self:FindBagItem(want.name)
