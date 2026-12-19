@@ -107,7 +107,7 @@ Found a bug, or want a buff or reagent added? Please [submit it on GitHub](https
 
 ## Support the addon
 
-ToppedOff Forever is free. If it has saved you a wipe, you can [leave a small tip on Ko-fi](https://ko-fi.com/tauntmasterforever). Thank you!
+ToppedOff Forever is free. If it has saved you a wipe, you can [leave a small tip on Ko-fi](https://ko-fi.com/severd8). Thank you!
 
 ## All addons by me
 

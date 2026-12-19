@@ -4,6 +4,7 @@ A reminder addon for **World of Warcraft: Forever** (interface 16001, client 1.6
 
 - Author: `severd8`.
 - CurseForge project ID: **1718878** (in the `.toc` as `X-Curse-Project-ID`).
+- Tip link: `https://ko-fi.com/severd8` (README.md and CURSEFORGE.md; was `ko-fi.com/tauntmasterforever` before 1.22.1).
 - License: MIT. Sister addon: TauntMaster Forever (`severd8/tauntmasterforever`), which this project's setup mirrors.
 - Name note: an unrelated Classic addon called "Topped Off" (by Cupz, auto-buys reagents) exists on CurseForge. This name was kept on purpose.
 

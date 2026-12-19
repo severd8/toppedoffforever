@@ -1,3 +1,7 @@
+## 1.22.1
+
+- **New tip link.** The Ko-fi link in the description now goes to ko-fi.com/severd8. Nothing in the addon itself changed.
+
 ## 1.22.0
 
 - **Rogues: poisons and sharpening stones tracked separately.** You no longer have to type both into the weapon box. With Instant Poison set (the default) or the box left blank, a sharpening stone, weightstone or oil in your bags now gets its own icon next to the poison, with its own timer. Before, a stone on your weapon counted as your poison, so you weren't told your poison was missing or running out. Now the poison icon only goes away when a poison is on, and the stone icon only when a stone is on. Don't want stone reminders? Turn off "Stone or oil too, apart from the poison" on the Buffs tab under Weapon enhancement. No stone in your bags means no stone icon, so nothing changes if you don't use them.
