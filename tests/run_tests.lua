@@ -544,6 +544,7 @@ TO.char.wellFedWhere, TO.char.elixirWhere, TO.char.soulstoneWhere = "instance", 
 TO.char.customAlways, TO.char.splitProfiles, TO.char.wholeRaid = false, false, false
 TO.char.restockAtVendor, TO.char.repairAtVendor = true, true
 TO.char.checksOutside = {}
+TO.db.hideWhenTopped = false
 
 step("minimap button")
 local mm = TO.minimapButton
@@ -3521,5 +3522,124 @@ assertEq(TO:IsEnabled("weapon:stone", true), false, "a click turns it off")
 click(switch("Stone or oil too"))
 TO.char.checks = {}; TO.char.weapon = {}; STATE.enchants = nil; STATE.enchant = {}
 STATE.weaponTypes, STATE.bags, STATE.oh = nil, {}, nil; refresh()
+
+step("weapon: a Warlock's Firestone or Spellstone tracked apart from the oil (issue #15)")
+-- Forever's Firestone and Spellstone are weapon imbues (Enum.ItemEnchantType.Imbue, 3) that go
+-- on beside an oil (a temporary enchant, 2). A stone on the weapon mustn't hide a missing oil.
+STATE.class = "WARLOCK"; STATE.level = 60; STATE.mh, STATE.oh = 900, nil
+STATE.weaponTypes = { [900] = 10 }   -- a staff
+STATE.bags = { { id = 13603, name = "Major Spellstone", count = 1 },
+    { id = 20749, name = "Brilliant Wizard Oil", count = 3 } }
+TO.char.checks = {}; TO.char.mins = {}; TO.char.weapon = {}
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].action.item, "Brilliant Wizard Oil", "nothing on: the oil")
+assertEq(r["weapon:mh:2"] and r["weapon:mh:2"].action.item, "Major Spellstone", "and the stone, apart")
+assertEq(r["weapon:mh:2"].action.slot, 16, "on the main hand")
+assert(r["weapon:mh:2"].detail:find("No Firestone or Spellstone on it", 1, true), "the stone's tooltip")
+-- Stone on, oil not: the oil is still asked for (the stone used to count as done)
+STATE.enchants = { mh = { { 3600000, 0, 3 } }, oh = {} }; refresh()
+r = ids()
+assert(r["weapon:mh"], "a Spellstone on the weapon isn't the oil")
+assert(r["weapon:mh"].detail:find("No oil or stone on it", 1, true), "the tooltip says the oil is missing")
+assertEq(r["weapon:mh:2"], nil, "the stone is on")
+-- Oil on, stone not
+STATE.enchants = { mh = { { 1800000, 0, 2 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "the oil is on")
+assert(r["weapon:mh:2"], "the stone isn't")
+-- Both on, each on its own clock
+STATE.enchants = { mh = { { 1800000, 0, 2 }, { 60 * 1000, 0, 3 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "the oil has time")
+assertEq(r["weapon:mh:2"] and r["weapon:mh:2"].text, "1m", "the stone's own time")
+STATE.enchants = { mh = { { 3600000, 0, 3 }, { 60 * 1000, 0, 2 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"] and r["weapon:mh"].text, "1m", "the oil's own time, not the stone's")
+assertEq(r["weapon:mh:2"], nil, "the stone has time")
+-- Two on but the game doesn't say which is the imbue: both count as there
+STATE.enchants = { mh = { { 1800000, 0, 2 }, { 3600000, 0, 2 } }, oh = {} }; refresh()
+r = ids()
+assertEq(r["weapon:mh"], nil, "two on: the oil counts")
+assertEq(r["weapon:mh:2"], nil, "two on: the stone counts")
+-- A Firestone works the same; the best rank in your bags is used
+STATE.bags = { { id = 1254, name = "Lesser Firestone", count = 1 }, { id = 13701, name = "Major Firestone", count = 1 },
+    { id = 20749, name = "Brilliant Wizard Oil", count = 3 } }
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].action.item, "Major Firestone", "the best Firestone")
+-- Typed: a stone and an oil, either order
+TO.char.weapon = { mh = "Major Firestone, Brilliant Wizard Oil" }; refresh()
+assertEq(ids()["weapon:mh"] and ids()["weapon:mh"].action.item, "Major Firestone", "typed: the stone first")
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].action.item, "Brilliant Wizard Oil", "and the oil")
+STATE.enchants = { mh = { { 3600000, 0, 3 } }, oh = {} }; refresh()
+assertEq(ids()["weapon:mh"], nil, "typed stone on")
+assert(ids()["weapon:mh:2"], "typed oil still missing")
+-- Just an oil typed: the stone in your bags is added
+TO.char.weapon = { mh = "Wizard Oil" }; STATE.enchants = { mh = {}, oh = {} }; refresh()
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].action.item, "Major Firestone", "oil typed: the stone too")
+TO.char.weapon = {}
+-- No stone in your bags: just the oil, and a stone that's on still isn't the oil
+STATE.bags = { { id = 20749, name = "Brilliant Wizard Oil", count = 3 } }
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+assert(ids()["weapon:mh"], "no stone carried: the oil")
+assertEq(ids()["weapon:mh:2"], nil, "and no stone icon")
+STATE.enchants = { mh = { { 3600000, 0, 3 } }, oh = {} }; refresh()
+assert(ids()["weapon:mh"], "the stone on the weapon still isn't the oil")
+-- The switch turns the stone off
+STATE.bags = { { id = 13603, name = "Major Spellstone", count = 1 },
+    { id = 20749, name = "Brilliant Wizard Oil", count = 3 } }
+TO.char.checks["weapon:lockstone"] = false
+STATE.enchants = { mh = {}, oh = {} }; refresh()
+assertEq(ids()["weapon:mh:2"], nil, "stone switched off: no stone icon")
+assert(ids()["weapon:mh"], "just the oil")
+TO.char.checks["weapon:lockstone"] = nil; refresh()
+-- /topoff check names both
+SlashCmdList.TOPPEDOFFFOREVER("check")
+assert(lastLog("Main hand: automatic — found Major Spellstone"), "/topoff check names the stone")
+assert(lastLog("Main hand: automatic — found Brilliant Wizard Oil"), "and the oil")
+-- Other classes: still one item, any enhancement counts
+STATE.class = "MAGE"; STATE.enchants = { mh = { { 3600000, 0, 3 } }, oh = {} }; refresh()
+assertEq(ids()["weapon:mh"], nil, "a Mage: whatever's on counts")
+assertEq(ids()["weapon:mh:2"], nil, "one icon")
+STATE.class = "WARLOCK"
+-- The switch is on the Buffs tab for Warlocks
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("buffs")
+assert(switch("Firestone or Spellstone too"), "Buffs tab: the stone switch")
+assertEq(switch("Firestone or Spellstone too"):IsOn(), true, "on to start")
+click(switch("Firestone or Spellstone too"))
+assertEq(TO:IsEnabled("weapon:lockstone", true), false, "a click turns it off")
+click(switch("Firestone or Spellstone too"))
+TO.char.checks = {}; TO.char.weapon = {}; STATE.enchants = nil; STATE.enchant = {}
+STATE.weaponTypes, STATE.bags = nil, {}; refresh()
+
+step("hide when nothing is missing (issue #15)")
+-- Food, water and your items shown only because they're stocked don't keep the frame up
+local stocked = { id = "custom:x", label = "X", icon = 1, text = "5/3", stocked = true, action = { use = "item:1" } }
+local low = { id = "custom:y", label = "Y", icon = 1, text = "1/3", action = { use = "item:2" } }
+SlashCmdList.TOPPEDOFFFOREVER("lock")
+assertEq(TO.db.hideWhenTopped, false, "off to start")
+TO:Layout({ stocked }); TO:UpdateHeader()
+assertEq(TO.shownCount, 1, "off: the stocked item shows")
+TO.db.hideWhenTopped = true
+TO:Layout({ stocked }); TO:UpdateHeader()
+assertEq(TO.shownCount, 0, "on: nothing missing, nothing shown")
+assertEq(TO.box.__shown, false, "and the frame is hidden")
+TO:Layout({ stocked, low }); TO:UpdateHeader()
+assertEq(TO.shownCount, 2, "something missing: everything comes back, stocked items too")
+assertEq(TO.box.__shown, true, "and the frame")
+local expiring = { id = "buff:x", label = "B", icon = 1, text = "1m", expires = 60, action = { spell = "B" } }
+TO:Layout({ stocked, expiring }); TO:UpdateHeader()
+assertEq(TO.shownCount, 2, "a buff running out brings it back")
+-- The switch is on the Display tab
+TO.db.hideWhenTopped = false
+if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
+TO:ShowOptionsTab("display")
+assert(switch("Hide when nothing is missing"), "Display tab: the switch")
+click(switch("Hide when nothing is missing"))
+assertEq(TO.db.hideWhenTopped, true, "a click turns it on")
+click(switch("Hide when nothing is missing"))
+assertEq(TO.db.hideWhenTopped, false, "and off")
+refresh()
 
 print("ALL TESTS PASSED")

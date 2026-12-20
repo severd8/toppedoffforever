@@ -132,6 +132,9 @@ TO.WEAPON_ITEMS = {
     { text = "shadow oil", oil = true }, { text = "frost oil", oil = true },
     { text = "poison", rogue = true },
 }
+-- Warlock Firestone and Spellstone: on Forever they're weapon imbues that go on the main
+-- hand alongside an oil (or a stone), so a Warlock tracks the two apart.
+TO.WARLOCK_STONES = { "firestone", "spellstone" }
 -- Weapon subclasses: axes, polearms, swords, daggers are sharp; maces and staves blunt;
 -- fist weapons take either
 local SHARP = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [15] = true, [13] = true }
@@ -223,6 +226,7 @@ local DEFAULTS = {            -- account-wide: display
     iconSize = 40,
     showHeader = true,
     hideInCombat = true,
+    hideWhenTopped = false,   -- hide everything (stocked food, water and items too) when nothing is missing
     combatBar = true,         -- while hidden in combat, keep potions, Healthstone and bandage on screen
     onlyInInstance = false,
     warnMinutes = 3,
@@ -677,6 +681,29 @@ function TO:AutoWeaponItem(slot, only)
     return best or bestOil
 end
 
+-- True for a Warlock's Firestone or Spellstone (any rank), by name
+function TO:IsWarlockStone(name)
+    local n = (name or ""):lower()
+    for _, t in ipairs(self.WARLOCK_STONES) do
+        if n:find(t, 1, true) then return true end
+    end
+    return false
+end
+
+-- A Warlock tracks the Firestone or Spellstone apart from the oil
+function TO:TracksWarlockStone()
+    return self:PlayerClass() == "WARLOCK"
+end
+
+-- The Firestone or Spellstone in your bags (the highest item ID), or nil
+function TO:WarlockStoneItem()
+    local best
+    for key, e in pairs(self.bag or {}) do
+        if self:IsWarlockStone(key) and (not best or e.id > best.id) then best = e end
+    end
+    return best
+end
+
 -- Rogues learn Poisons at level 20, and poisons can't be used before then. Below that,
 -- a poison set for a weapon (the default, Instant Poison) is ignored, and the weapon
 -- gets a stone or oil from your bags like any other class.
@@ -856,12 +883,14 @@ function TO:WeaponEnchants(key)
         local ok, list = pcall(api, key == "mh" and slots.MainHand or slots.OffHand)
         if ok and type(list) == "table" then
             local permanent = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
+            local imbue = Enum.ItemEnchantType and Enum.ItemEnchantType.Imbue
             local out = {}
             for _, e in pairs(list) do
                 if type(e) == "table" then
                     if IsSecret(e.hasEnchant) then return nil end
                     if e.hasEnchant and not (permanent and Num(e.enchantType) == permanent) then
-                        out[#out + 1] = { left = (Num(e.timeLeft) or 0) / 1000, charges = Num(e.charges) or 0 }
+                        out[#out + 1] = { left = (Num(e.timeLeft) or 0) / 1000, charges = Num(e.charges) or 0,
+                            imbue = imbue ~= nil and Num(e.enchantType) == imbue }
                     end
                 end
             end
@@ -886,19 +915,37 @@ end
 -- poison set (the default) or nothing set, a stone or oil in your bags for this weapon is
 -- added as a second item (name "", poison false), unless "weapon:stone" is off. With
 -- nothing set, the first is any poison you carry (name "", poison true).
+-- A Warlock's Firestone or Spellstone works the same way (`stone` instead of `poison`):
+-- every want is typed, so a stone on the weapon never stands in for the oil, and with
+-- the oil (or nothing) set, the stone in your bags is added for the main hand, unless
+-- "weapon:lockstone" is off.
 function TO:WeaponWants(text, slot)
     local wants = {}
+    local lock = self:TracksWarlockStone()
     for part in (text or ""):gmatch("[^,]+") do
         part = part:gsub("^%s+", ""):gsub("%s+$", "")
         if part ~= "" then
             local poison = part:lower():find("poison", 1, true) ~= nil
-            if not poison or self:CanUsePoisons() then
+            if lock then
+                wants[#wants + 1] = { name = part, stone = self:IsWarlockStone(part) }
+            elseif not poison or self:CanUsePoisons() then
                 wants[#wants + 1] = { name = part, poison = poison }
             end
         end
     end
-    if #wants > 2 or (#wants == 2 and wants[1].poison == wants[2].poison) then
+    local kind = lock and "stone" or "poison"
+    if #wants > 2 or (#wants == 2 and wants[1][kind] == wants[2][kind]) then
         wants = { wants[1] }
+    end
+    if lock then
+        if #wants == 0 then wants = { { name = "", stone = false } } end
+        if #wants == 1 and not wants[1].stone and slot == 16 and self:IsEnabled("weapon:lockstone", true)
+            and self:WarlockStoneItem() then
+            wants[2] = { name = "", stone = true }
+        elseif #wants == 1 and wants[1].stone then
+            wants[2] = { name = "", stone = false }
+        end
+        return wants
     end
     if self:CanUsePoisons() then
         if #wants == 0 then wants = { { name = "", poison = true } } end
@@ -909,6 +956,22 @@ function TO:WeaponWants(text, slot)
     end
     if #wants == 0 then return { { name = "" } } end
     return wants
+end
+
+-- A Warlock's Firestone or Spellstone on the weapon (stone = true), or the oil or stone
+-- beside it (false). The stones are imbues (Enum.ItemEnchantType.Imbue), oils temporary
+-- enchants. If the game reports no imbue but two enhancements are on, both are there:
+-- the stone is taken to be the second.
+function TO:MatchStone(enchants, stone)
+    local imbueAt
+    for i, x in ipairs(enchants) do
+        if x.imbue then imbueAt = i break end
+    end
+    if not imbueAt and #enchants >= 2 then imbueAt = 2 end
+    for i, x in ipairs(enchants) do
+        if (i == imbueAt) == stone then return x end
+    end
+    return nil
 end
 
 function TO:CheckWeapons(list)
@@ -930,8 +993,10 @@ function TO:CheckWeapons(list)
                 -- poison is always matched that way, so a stone on the weapon never hides a
                 -- missing poison (GitHub issue #14).
                 local e = enchants[1]
-                local typed = #wants > 1 or (want.poison ~= nil and self:CanUsePoisons())
-                if typed then
+                local typed = #wants > 1 or (want.poison ~= nil and self:CanUsePoisons()) or want.stone ~= nil
+                if typed and want.stone ~= nil then
+                    e = self:MatchStone(enchants, want.stone)
+                elseif typed then
                     e = nil
                     for _, x in ipairs(enchants) do
                         if (x.charges > 0) == want.poison then e = x break end
@@ -951,6 +1016,14 @@ function TO:CheckWeapons(list)
                             r.icon = SpellIcon(cfg.spell)
                             r.action = { spell = cfg.spell }
                             r.manaSpell = cfg.spell
+                        end
+                    elseif want.name == "" and want.stone then
+                        -- A Warlock's Firestone or Spellstone from your bags
+                        local item = self:WarlockStoneItem()
+                        if item then
+                            r.label = h.label .. ": " .. item.name
+                            r.icon = item.icon
+                            r.action = { item = item.name, slot = h.slot }
                         end
                     elseif want.name == "" then
                         -- Nothing set: whatever stone, oil or poison you carry for this weapon
@@ -982,8 +1055,10 @@ function TO:CheckWeapons(list)
                             r.detail = "Runs out in " .. FormatTime(left)
                             r.expires = left
                         else
-                            r.detail = typed and ("No " .. (want.poison and "poison" or "stone or oil") .. " on it")
-                                or "No weapon enhancement"
+                            local what = want.stone == true and "Firestone or Spellstone"
+                                or want.stone == false and "oil or stone"
+                                or want.poison and "poison" or "stone or oil"
+                            r.detail = typed and ("No " .. what .. " on it") or "No weapon enhancement"
                         end
                         if r.noItem then r.detail = r.detail .. "\nNo " .. r.noItem .. " in your bags" end
                         if r.manaSpell then self:MarkMana(r, r.manaSpell) end
@@ -3044,11 +3119,21 @@ function TO:RowOffset(width, n, size, gap)
 end
 
 -- Places the icons in a row. Must run out of combat (the icons are secure buttons).
+-- True when a reminder in the list is something missing or running out, not just an
+-- item shown because "always show" is on
+function TO:AnyMissing(list)
+    for _, r in ipairs(list) do
+        if not r.stocked then return true end
+    end
+    return false
+end
+
 function TO:Layout(list)
     if InCombatLockdown() then self.dirty = true return end
     local size, gap = self.db.iconSize, 4
     local shownList = list
     if self.db.onlyInInstance and not self:InInstance() then shownList = {} end
+    if self.db.hideWhenTopped and not self:AnyMissing(shownList) then shownList = {} end
 
     -- Row 1: buffs (class buffs, weapon enhancements, Well Fed).
     -- Row 2: things to top off (reagents, ammo, food, water, potions, repair).
@@ -3862,8 +3947,12 @@ function TO:Check()
             local label = key == "mh" and "Main hand" or "Off hand"
             local slot = key == "mh" and 16 or 17
             for _, want in ipairs(self:WeaponWants(w[key], slot)) do
-                if want.name == "" then
-                    local only = want.poison == true and "poison" or want.poison == false and "other" or nil
+                if want.name == "" and want.stone then
+                    local item = self:WarlockStoneItem()
+                    print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
+                        or "no Firestone or Spellstone in your bags"))
+                elseif want.name == "" then
+                    local only = (want.poison == true and "poison") or ((want.poison == false or want.stone == false) and "other") or nil
                     local item = self:AutoWeaponItem(slot, only)
                     print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
                         or (only == "poison" and "no poison in your bags")

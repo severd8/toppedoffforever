@@ -662,7 +662,15 @@ local function BuildBuffsTab(self, ctx, class)
                 "The poison, oil or stone to use on this weapon. Part of the name is enough. Blank: whatever "
                 .. "sharpening stone, weightstone or oil (or poison) you carry for this weapon."
                 .. (TO:PlayerClass() == "ROGUE" and " A poison and a stone go on together: put a comma between "
-                    .. "them, like Instant Poison, Dense Sharpening Stone. Each gets its own icon." or ""))
+                    .. "them, like Instant Poison, Dense Sharpening Stone. Each gets its own icon."
+                    or TO:PlayerClass() == "WARLOCK" and " Your Firestone or Spellstone goes on with an oil: put a "
+                    .. "comma between them, like Major Spellstone, Brilliant Wizard Oil. Each gets its own icon." or ""))
+            ctx.row()
+        end
+        if class == "WARLOCK" then
+            ctx.fit(ctx.toggle("weapon:lockstone", "Firestone or Spellstone too, apart from the oil", true, nil,
+                "With an oil set (or nothing), the Firestone or Spellstone in your bags gets its own icon "
+                .. "on the main hand, so one on the weapon never hides a missing oil."))
             ctx.row()
         end
         if class == "ROGUE" then
@@ -1071,7 +1079,7 @@ local LIST_BUILDERS = { buffs = BuildBuffsTab, supplies = BuildSuppliesTab, more
 -- Display and General tabs: settings every character shares. Built once.
 ---------------------------------------------------------------------------
 local function BuildDisplayTab(p)
-    local rem = Card(p, "Reminders", 0, 0, PAGE_W, 150)
+    local rem = Card(p, "Reminders", 0, 0, PAGE_W, 176)
     Setting(rem, "Show reminders", 12, -30, "shown", "Also with /topoff show and /topoff hide, or a right-click "
         .. "on the minimap button.")
     Setting(rem, "Lock position", 12, -56, "locked", "Unlock to drag the reminders by the ToppedOff header above them.")
@@ -1087,11 +1095,14 @@ local function BuildDisplayTab(p)
         .. "mark Combat (Supplies tab) stay on screen in one row, with live counts and cooldowns. "
         .. "Needs Hide in combat on.", function() return TO.db.hideInCombat end)
     local reset = FlatButton(rem, "Reset position", 130)
-    reset:SetPoint("TOPLEFT", 12, -114)
+    Setting(rem, "Hide when nothing is missing", 12, -108, "hideWhenTopped",
+        "Once every buff is on and everything is topped off, the whole frame goes away, food, water and "
+        .. "your items too. It comes back as soon as something is missing or about to run out.")
+    reset:SetPoint("TOPLEFT", 12, -140)
     reset:SetScript("OnClick", function() SlashCmdList.TOPPEDOFFFOREVER("reset") end)
-    T.Note(rem, "Position changes wait until combat ends.", 154, -119)
+    T.Note(rem, "Position changes wait until combat ends.", 154, -145)
 
-    local size = Card(p, "Size and layout", 0, -160, PAGE_W, 110)
+    local size = Card(p, "Size and layout", 0, -186, PAGE_W, 110)
     Slider(size, "Icon size", 12, -30, "iconSize", 20, 64, nil, "How big the reminder icons are.")
     Slider(size, "Icons per row", 284, -30, "iconsPerRow", 4, 16, nil,
         "Buffs, and things to top off, each wrap onto a new row after this many.")
@@ -1108,7 +1119,7 @@ local function BuildDisplayTab(p)
     T.Tooltip(align, "Icon alignment", "Left: icons fill each row from the left. Center: each row sits in the "
         .. "middle of the frame. Right: each row ends at the right edge. The combat bar follows it too.")
     AddRefresher(align.Refresh)
-    local warn = Card(p, "Warnings", 0, -280, PAGE_W, 80)
+    local warn = Card(p, "Warnings", 0, -306, PAGE_W, 80)
     Slider(warn, "Warn before buffs run out", 12, -30, "warnMinutes", 1, 10, " min",
         "Buffs, weapon enhancements, elixirs, Well Fed and party buffs get an orange border this long before "
         .. "they run out, and a red one near the end. Change it for one buff with its Warn box on the Buffs tab.")

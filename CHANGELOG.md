@@ -1,6 +1,8 @@
-## 1.22.1
+## 1.23.0
 
-- **New tip link.** The Ko-fi link in the description now goes to ko-fi.com/severd8. Nothing in the addon itself changed.
+- **Warlocks: Firestone and Spellstone tracked separately from your oil.** On Forever, a Firestone or Spellstone goes on your weapon alongside a Wizard Oil or Mana Oil. Before, ToppedOff counted any one of them as done, so with a Spellstone on you were never told your oil was missing (and the other way round). Now the oil and the stone each get their own icon, with their own timer, and each icon only goes away when that one is on. Clicking an icon applies that one. The stone you carry is picked up by itself; to choose, type both in the main hand box with a comma, like "Major Spellstone, Brilliant Wizard Oil" (Buffs tab, Weapon enhancement). Don't want stone reminders? Turn off "Firestone or Spellstone too, apart from the oil" there.
+- **New option: Hide when nothing is missing.** With food, water and your own items shown as a quick-use bar, the ToppedOff frame used to stay on screen all the time. Turn on "Hide when nothing is missing" (Display tab) and the whole frame goes away once every buff is on and everything is topped off. It comes back as soon as something is missing or about to run out. Off by default.
+- **New tip link.** The Ko-fi link in the description now goes to ko-fi.com/severd8.
 
 ## 1.22.0
 
