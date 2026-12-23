@@ -669,8 +669,10 @@ local function BuildBuffsTab(self, ctx, class)
         end
         if class == "WARLOCK" then
             ctx.fit(ctx.toggle("weapon:lockstone", "Firestone or Spellstone too, apart from the oil", true, nil,
-                "With an oil set (or nothing), the Firestone or Spellstone in your bags gets its own icon "
-                .. "on the main hand, so one on the weapon never hides a missing oil."))
+                "Your Firestone or Spellstone gets its own icon, apart from the oil. With none in your bags, "
+                .. "a click makes one: the kind you carried last, or type Firestone or Spellstone in the "
+                .. "Main hand box to choose. Another click puts it on."))
+            ctx.warnBox("weapon:lockstone")
             ctx.row()
         end
         if class == "ROGUE" then
@@ -1097,7 +1099,8 @@ local function BuildDisplayTab(p)
     local reset = FlatButton(rem, "Reset position", 130)
     Setting(rem, "Hide when nothing is missing", 12, -108, "hideWhenTopped",
         "Once every buff is on and everything is topped off, the whole frame goes away, food, water and "
-        .. "your items too. It comes back as soon as something is missing or about to run out.")
+        .. "your items too. It comes back as soon as something is missing or about to run out. "
+        .. "While this window is open, an unlocked frame stays on screen so you can drag it.")
     reset:SetPoint("TOPLEFT", 12, -140)
     reset:SetScript("OnClick", function() SlashCmdList.TOPPEDOFFFOREVER("reset") end)
     T.Note(rem, "Position changes wait until combat ends.", 154, -145)
@@ -1268,7 +1271,9 @@ function TO:BuildConfig()
             RunRefreshers()
             for _, scroll in pairs(lists) do scroll.shown = nil end   -- a reopened window starts at the top
             TO:ShowOptionsTab(TO.optionsTab or "buffs")
+            TO:UpdateHeader()   -- an empty, unlocked frame shows while this is open
         end,
+        onHide = function() TO:UpdateHeader() end,
         -- Every way to a tab (a click, /topoff, opening the window) draws its list afresh
         onTab = function(key)
             if not TO.config then return end   -- the window is still being built

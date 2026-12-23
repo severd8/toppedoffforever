@@ -33,6 +33,9 @@ TO.SPELL_IDS = {
     ["Create Soulstone (Minor)"] = 693, ["Create Soulstone (Lesser)"] = 20752, ["Create Soulstone"] = 20755,
     ["Create Soulstone (Greater)"] = 20756, ["Create Soulstone (Major)"] = 20757,
     ["Create Healthstone (Minor)"] = 6201, ["Create Healthstone (Lesser)"] = 6202, ["Create Healthstone"] = 5699,
+    ["Create Firestone (Lesser)"] = 6366, ["Create Firestone"] = 17951, ["Create Firestone (Greater)"] = 17952,
+    ["Create Firestone (Major)"] = 17953, ["Create Spellstone"] = 2362, ["Create Spellstone (Greater)"] = 17727,
+    ["Create Spellstone (Major)"] = 17728,
     ["Create Healthstone (Greater)"] = 11729, ["Create Healthstone (Major)"] = 11730,
     ["Soulstone Resurrection"] = 20707,
     -- Paladin
@@ -106,6 +109,7 @@ function TO:NameRefs()
     list(self.WARLOCK_PETS, spells)
     list(self.SOULSTONE_SPELLS, spells)
     list(self.HEALTHSTONE_SPELLS, spells)
+    for _, t in pairs(self.WARLOCK_STONE_SPELLS) do list(t, spells) end
     map(self.PET_SPELLS, spells)
     map(self.AURAS, spells)
     map(self.BLESSING_SPELLS, spells)

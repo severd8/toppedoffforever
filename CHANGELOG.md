@@ -1,3 +1,9 @@
+## 1.24.0
+
+- **Warlocks: reminded to make a Firestone or Spellstone.** The stone reminder used to show only while you had one in your bags, so it stayed quiet when you forgot to make one, and also when the one on your weapon was running out. Now it shows whenever your weapon has no stone, or the stone is about to run out. With none in your bags, clicking the icon makes one, and the next click puts it on. It makes the kind you carried last. To always get the same one, type it in the Main hand box with your oil, like "Firestone, Wizard Oil" (Buffs tab, Weapon enhancement). No Soul Shard? The icon turns grey and says so. Don't use stones? Turn off "Firestone or Spellstone too, apart from the oil" there.
+- **A Warn time just for the stone.** The stone has its own Warn box next to that switch, so you can choose how many minutes before it runs out you're reminded, apart from the oil.
+- **Fixed: "Hide when nothing is missing" left an empty box on screen.** This happened when the position wasn't locked. Now the frame goes away either way. To move it while it's hidden, open the options: the frame shows while they're open, and you can drag it.
+
 ## 1.23.0
 
 - **Warlocks: Firestone and Spellstone tracked separately from your oil.** On Forever, a Firestone or Spellstone goes on your weapon alongside a Wizard Oil or Mana Oil. Before, ToppedOff counted any one of them as done, so with a Spellstone on you were never told your oil was missing (and the other way round). Now the oil and the stone each get their own icon, with their own timer, and each icon only goes away when that one is on. Clicking an icon applies that one. The stone you carry is picked up by itself; to choose, type both in the main hand box with a comma, like "Major Spellstone, Brilliant Wizard Oil" (Buffs tab, Weapon enhancement). Don't want stone reminders? Turn off "Firestone or Spellstone too, apart from the oil" there.

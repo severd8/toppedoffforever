@@ -135,6 +135,16 @@ TO.WEAPON_ITEMS = {
 -- Warlock Firestone and Spellstone: on Forever they're weapon imbues that go on the main
 -- hand alongside an oil (or a stone), so a Warlock tracks the two apart.
 TO.WARLOCK_STONES = { "firestone", "spellstone" }
+-- The same by item ID, for other game languages
+TO.WARLOCK_STONE_IDS = { [1254] = "firestone", [13699] = "firestone", [13700] = "firestone", [13701] = "firestone",
+    [5522] = "spellstone", [13602] = "spellstone", [13603] = "spellstone" }
+-- The spells that make them, best first (each rank is named apart in some clients, and
+-- shares one name in others)
+TO.WARLOCK_STONE_SPELLS = {
+    firestone = { "Create Firestone (Major)", "Create Firestone (Greater)", "Create Firestone",
+        "Create Firestone (Lesser)" },
+    spellstone = { "Create Spellstone (Major)", "Create Spellstone (Greater)", "Create Spellstone" },
+}
 -- Weapon subclasses: axes, polearms, swords, daggers are sharp; maces and staves blunt;
 -- fist weapons take either
 local SHARP = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [15] = true, [13] = true }
@@ -681,13 +691,16 @@ function TO:AutoWeaponItem(slot, only)
     return best or bestOil
 end
 
--- True for a Warlock's Firestone or Spellstone (any rank), by name
-function TO:IsWarlockStone(name)
+-- "firestone" or "spellstone" for a Warlock's weapon stone (any rank), by name or item ID
+function TO:WarlockStoneKind(name, id)
     local n = (name or ""):lower()
     for _, t in ipairs(self.WARLOCK_STONES) do
-        if n:find(t, 1, true) then return true end
+        if n:find(t, 1, true) then return t end
     end
-    return false
+    return id and self.WARLOCK_STONE_IDS[id] or nil
+end
+function TO:IsWarlockStone(name, id)
+    return self:WarlockStoneKind(name, id) ~= nil
 end
 
 -- A Warlock tracks the Firestone or Spellstone apart from the oil
@@ -699,9 +712,20 @@ end
 function TO:WarlockStoneItem()
     local best
     for key, e in pairs(self.bag or {}) do
-        if self:IsWarlockStone(key) and (not best or e.id > best.id) then best = e end
+        if self:IsWarlockStone(key, e.id) and (not best or e.id > best.id) then best = e end
     end
     return best
+end
+
+-- The spell that makes a Firestone or Spellstone, for when you carry none: the kind you
+-- typed for the weapon, else the kind you carried last, else a Spellstone, else a
+-- Firestone. nil when you haven't learned it.
+function TO:WarlockStoneSpell(typed)
+    local kind = self:WarlockStoneKind(typed)
+    if kind then return self:FirstKnown(self.WARLOCK_STONE_SPELLS[kind]) end
+    local last = self.WARLOCK_STONE_SPELLS[self.char.lockStone or ""]
+    return self:FirstKnown(last) or self:FirstKnown(self.WARLOCK_STONE_SPELLS.spellstone)
+        or self:FirstKnown(self.WARLOCK_STONE_SPELLS.firestone)
 end
 
 -- Rogues learn Poisons at level 20, and poisons can't be used before then. Below that,
@@ -917,8 +941,8 @@ end
 -- nothing set, the first is any poison you carry (name "", poison true).
 -- A Warlock's Firestone or Spellstone works the same way (`stone` instead of `poison`):
 -- every want is typed, so a stone on the weapon never stands in for the oil, and with
--- the oil (or nothing) set, the stone in your bags is added for the main hand, unless
--- "weapon:lockstone" is off.
+-- the oil (or nothing) set, the stone in your bags (or the spell that makes one) is added
+-- for the main hand, unless "weapon:lockstone" is off.
 function TO:WeaponWants(text, slot)
     local wants = {}
     local lock = self:TracksWarlockStone()
@@ -940,7 +964,7 @@ function TO:WeaponWants(text, slot)
     if lock then
         if #wants == 0 then wants = { { name = "", stone = false } } end
         if #wants == 1 and not wants[1].stone and slot == 16 and self:IsEnabled("weapon:lockstone", true)
-            and self:WarlockStoneItem() then
+            and (self:WarlockStoneItem() or self:WarlockStoneSpell()) then
             wants[2] = { name = "", stone = true }
         elseif #wants == 1 and wants[1].stone then
             wants[2] = { name = "", stone = false }
@@ -983,11 +1007,13 @@ function TO:CheckWeapons(list)
     }
     for _, h in ipairs(hands) do
         local id = "weapon:" .. h.key
-        local warn = self:WarnSecs(id)
+        local handWarn = self:WarnSecs(id)
         local enchants = self:IsEnabled(id, true) and HasWeapon(h.slot) and self:WeaponEnchants(h.key)
         if enchants then
             local wants = cfg.kind == "item" and self:WeaponWants(cfg[h.key], h.slot) or { { name = "" } }
             for i, want in ipairs(wants) do
+                -- A Warlock's stone has a warning time of its own
+                local warn = want.stone and self:WarnSecs("weapon:lockstone") or handWarn
                 -- One item: any enhancement on the weapon counts. A poison and a stone: the
                 -- poison is the one with charges, the stone or oil the one without. A Rogue's
                 -- poison is always matched that way, so a stone on the weapon never hides a
@@ -1017,13 +1043,27 @@ function TO:CheckWeapons(list)
                             r.action = { spell = cfg.spell }
                             r.manaSpell = cfg.spell
                         end
-                    elseif want.name == "" and want.stone then
-                        -- A Warlock's Firestone or Spellstone from your bags
-                        local item = self:WarlockStoneItem()
+                    elseif want.stone then
+                        -- A Warlock's Firestone or Spellstone: the one in your bags, else
+                        -- the click makes one (and the next click puts it on)
+                        local item
+                        if want.name == "" then item = self:WarlockStoneItem() else item = self:FindBagItem(want.name) end
+                        local create = not item and self:WarlockStoneSpell(want.name)
                         if item then
+                            self.char.lockStone = self:WarlockStoneKind(item.name, item.id) or self.char.lockStone
                             r.label = h.label .. ": " .. item.name
                             r.icon = item.icon
                             r.action = { item = item.name, slot = h.slot }
+                        elseif create then
+                            r.label = h.label .. ": " .. create
+                            r.icon = SpellIcon(create)
+                            r.action = { spell = create }
+                            r.manaSpell = create
+                            r.makes = true
+                        elseif want.name ~= "" then
+                            r.label = h.label .. ": " .. want.name
+                            r.icon = self.ICONS.unknown
+                            r.noItem = want.name
                         end
                     elseif want.name == "" then
                         -- Nothing set: whatever stone, oil or poison you carry for this weapon
@@ -1059,6 +1099,11 @@ function TO:CheckWeapons(list)
                                 or want.stone == false and "oil or stone"
                                 or want.poison and "poison" or "stone or oil"
                             r.detail = typed and ("No " .. what .. " on it") or "No weapon enhancement"
+                        end
+                        if r.makes then
+                            r.detail = r.detail .. "\nNone in your bags: make one, then click again to put it on"
+                            local shard = self.CLASS_REAGENTS.WARLOCK[1].items
+                            if self:BagCount(shard) == 0 then r.noItem = shard[1] end
                         end
                         if r.noItem then r.detail = r.detail .. "\nNo " .. r.noItem .. " in your bags" end
                         if r.manaSpell then self:MarkMana(r, r.manaSpell) end
@@ -3672,11 +3717,17 @@ TO.URGENT_SHARE = 0.2      -- red border in the last 20% of the warning time
 TO.STOCKED_ALPHA = 0.6     -- topped-off items shown for quick use are dimmed
 
 -- The frame (header + box around the icons) shows while unlocked, so it can be
--- dragged, or whenever there are reminders if "Show header and frame" is on.
+-- dragged, or whenever there are reminders if "Show header and frame" is on. With "Hide
+-- when nothing is missing" on, an empty frame goes away even while unlocked, except
+-- while the options window is open, so it can still be placed (GitHub issue #15).
 function TO:UpdateHeader()
     if not self.box then return end
     local unlocked = not self.char.locked
-    self.box:SetShown(unlocked or (self.db.showHeader and (self.shownCount or 0) > 0))
+    local any = (self.shownCount or 0) > 0
+    if unlocked and not any and self.db.hideWhenTopped then
+        unlocked = self.config ~= nil and self.config:IsShown() == true
+    end
+    self.box:SetShown(unlocked or (self.db.showHeader and any))
 end
 
 function TO:SetLocked(locked)
@@ -3950,7 +4001,7 @@ function TO:Check()
                 if want.name == "" and want.stone then
                     local item = self:WarlockStoneItem()
                     print("  " .. label .. ": automatic — " .. (item and ("found " .. item.name)
-                        or "no Firestone or Spellstone in your bags"))
+                        or "none in your bags, " .. (self:WarlockStoneSpell() or "no Firestone or Spellstone")))
                 elseif want.name == "" then
                     local only = (want.poison == true and "poison") or ((want.poison == false or want.stone == false) and "other") or nil
                     local item = self:AutoWeaponItem(slot, only)
@@ -4034,7 +4085,8 @@ SlashCmdList.TOPPEDOFFFOREVER = function(msg)
         TO:Toggle()
     elseif cmd == "lock" or cmd == "unlock" then
         TO:SetLocked(cmd == "lock")
-        Print(cmd == "lock" and "locked." or "unlocked — drag the ToppedOff header to move.")
+        Print(cmd == "lock" and "locked." or TO.box:IsShown() and "unlocked — drag the ToppedOff header to move."
+            or "unlocked. Nothing is missing, so the frame is hidden: open the options (/topoff) to see it and move it.")
     elseif cmd == "check" then
         TO:Check()
     elseif cmd == "shop" or cmd == "shopping" then

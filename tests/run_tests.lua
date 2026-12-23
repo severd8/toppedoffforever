@@ -3602,6 +3602,46 @@ STATE.class = "MAGE"; STATE.enchants = { mh = { { 3600000, 0, 3 } }, oh = {} }; 
 assertEq(ids()["weapon:mh"], nil, "a Mage: whatever's on counts")
 assertEq(ids()["weapon:mh:2"], nil, "one icon")
 STATE.class = "WARLOCK"
+-- None in your bags: the reminder makes one (the stone is used up when it goes on)
+SPELLBOOK, FUTURE = {}, {}
+LEARN("Create Firestone", "Create Spellstone"); fire("SPELLS_CHANGED")
+do
+local oil, shard = { id = 20749, name = "Brilliant Wizard Oil", count = 3 }, { id = 6265, name = "Soul Shard", count = 8 }
+STATE.bags = { oil, shard }; TO.char.lockStone = nil
+STATE.enchants = { mh = { { 1800000, 0, 2 } }, oh = {} }; refresh()
+r = ids()["weapon:mh:2"]
+assertEq(r and r.action.spell, "Create Spellstone", "no stone carried: the click makes one")
+assertEq(r.noItem, nil, "a shard to make it with")
+assert(r.detail:find("None in your bags", 1, true), "the tooltip says so")
+STATE.bags = { oil }; refresh()
+assertEq(ids()["weapon:mh:2"].noItem, "Soul Shard", "no shard: greyed out")
+-- The kind you carried last
+STATE.bags = { oil, shard, { id = 13701, name = "Major Firestone", count = 1 } }; refresh()
+assertEq(ids()["weapon:mh:2"].action.item, "Major Firestone", "made: the click puts it on")
+STATE.bags = { oil, shard }; refresh()
+assertEq(ids()["weapon:mh:2"].action.spell, "Create Firestone", "used up: another of the same kind")
+-- Typed: that kind, whatever you carried last
+TO.char.weapon = { mh = "Spellstone, Wizard Oil" }; refresh()
+assertEq(ids()["weapon:mh"].action.spell, "Create Spellstone", "typed: a Spellstone")
+TO.char.weapon = {}
+-- Running out, with none in your bags: still reminded, at its own warning time
+STATE.enchants = { mh = { { 3600000, 0, 2 }, { 4 * 60 * 1000, 0, 3 } }, oh = {} }; refresh()
+assertEq(ids()["weapon:mh:2"], nil, "4 minutes left, warned at 3")
+TO.char.warn["weapon:lockstone"] = 5; refresh()
+assertEq(ids()["weapon:mh:2"] and ids()["weapon:mh:2"].text, "4m", "its own Warn time")
+assertEq(ids()["weapon:mh"], nil, "the oil keeps the main hand's")
+TO.char.warn["weapon:lockstone"] = nil
+-- Ranks with their own names; a stone in another language is known by its ID
+SPELLBOOK = {}; LEARN("Create Firestone (Lesser)", "Create Firestone (Major)"); fire("SPELLS_CHANGED")
+STATE.enchants = { mh = {}, oh = {} }; TO.char.lockStone = nil; refresh()
+assertEq(ids()["weapon:mh:2"].action.spell, "Create Firestone (Major)", "the best rank")
+STATE.bags = { oil, { id = 13701, name = "Erheblicher Feuerstein", count = 1 } }; refresh()
+assertEq(ids()["weapon:mh:2"].action.item, "Erheblicher Feuerstein", "known by item ID")
+TO.char.checks["weapon:lockstone"] = false; refresh()
+assertEq(ids()["weapon:mh:2"], nil, "switched off: no icon")
+TO.char.checks["weapon:lockstone"] = nil; TO.char.lockStone = nil
+SPELLBOOK = {}; fire("SPELLS_CHANGED")
+end
 -- The switch is on the Buffs tab for Warlocks
 if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
 TO:ShowOptionsTab("buffs")
@@ -3615,6 +3655,7 @@ STATE.weaponTypes, STATE.bags = nil, {}; refresh()
 
 step("hide when nothing is missing (issue #15)")
 -- Food, water and your items shown only because they're stocked don't keep the frame up
+do
 local stocked = { id = "custom:x", label = "X", icon = 1, text = "5/3", stocked = true, action = { use = "item:1" } }
 local low = { id = "custom:y", label = "Y", icon = 1, text = "1/3", action = { use = "item:2" } }
 SlashCmdList.TOPPEDOFFFOREVER("lock")
@@ -3631,6 +3672,22 @@ assertEq(TO.box.__shown, true, "and the frame")
 local expiring = { id = "buff:x", label = "B", icon = 1, text = "1m", expires = 60, action = { spell = "B" } }
 TO:Layout({ stocked, expiring }); TO:UpdateHeader()
 assertEq(TO.shownCount, 2, "a buff running out brings it back")
+-- Position unlocked (as it starts): the empty frame goes away too, except while the
+-- options are open, so it can be placed
+if TO.config and TO.config:IsShown() then TO.config:Hide() end
+SlashCmdList.TOPPEDOFFFOREVER("unlock")
+TO:Layout({ stocked })
+assertEq(TO.box.__shown, false, "unlocked: no empty frame left behind")
+TO:Layout({ low })
+assertEq(TO.box.__shown, true, "unlocked with something missing: the frame")
+TO:Layout({ stocked })
+TO:OpenConfig()
+assertEq(TO.box.__shown, true, "options open: the frame shows, to drag it")
+TO.config:Hide(); TO.config.__scripts.OnHide(TO.config)
+assertEq(TO.box.__shown, false, "options closed: hidden again")
+TO.db.hideWhenTopped = false; TO:Layout({})
+assertEq(TO.box.__shown, true, "option off: an unlocked frame always shows, as before")
+SlashCmdList.TOPPEDOFFFOREVER("lock")
 -- The switch is on the Display tab
 TO.db.hideWhenTopped = false
 if not (TO.config and TO.config:IsShown()) then TO:OpenConfig() end
@@ -3641,5 +3698,6 @@ assertEq(TO.db.hideWhenTopped, true, "a click turns it on")
 click(switch("Hide when nothing is missing"))
 assertEq(TO.db.hideWhenTopped, false, "and off")
 refresh()
+end
 
 print("ALL TESTS PASSED")
