@@ -222,18 +222,38 @@ function UnitOnTaxi() return false end
 function IsResting() return STATE.resting or false end
 -- Forever has no GetPetHappiness, GetSpecialization or GetTalentTabInfo globals
 C_PetInfo = { GetPetHappiness = function() return STATE.happiness, 0, 0 end }
--- Talents: STATE.talents = { { "Discipline", 5 }, { "Holy", 0 }, { "Shadow", 31 } }. Your
--- specialization is the tree with the most points (0 with no points spent).
+-- Talents: STATE.talents = { { "Discipline", 5 }, { "Holy", 0 }, { "Shadow", 31 } }. As on
+-- Forever, talents are a trait config whose trees are groups with spent points
+-- (C_Traits), and every class has one specialization (the class itself), so
+-- GetSpecialization doesn't say which tree you're in.
+C_ClassTalents = { GetActiveConfigID = function() return STATE.talents and 9001 or nil end }
+C_Traits = {
+    GetConfigInfo = function(id) return { ID = id, type = 1, name = "", treeIDs = { 777 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+        local out = {}
+        for i, t in ipairs(STATE.talents or {}) do
+            out[#out + 1] = { groupID = 500 + i, treeID = 777, orderIndex = i, displayName = t[1], icon = 0 }
+        end
+        return out
+    end,
+    GetGroupCurrencyInfo = function(_, ids)
+        local out = {}
+        for _, id in ipairs(ids) do
+            local t = (STATE.talents or {})[id - 500]
+            out[#out + 1] = { traitNodeGroupID = id,
+                currencyInfos = { { traitCurrencyID = 1, quantity = 0, spent = t and t[2] or 0 } } }
+        end
+        return out
+    end,
+}
 C_SpecializationInfo = {
-    GetSpecialization = function()
-        local best, pts = 0, 0
-        for i, t in ipairs(STATE.talents or {}) do if t[2] > pts then best, pts = i, t[2] end end
-        return best
-    end,
+    GetSpecialization = function() return 1 end,
     GetSpecializationInfo = function(i)
-        local t = STATE.talents[i]
-        return 100 + i, t[1], "description", "icon", nil, 0, t[2]
+        return 1480 + i, STATE.class and (STATE.class:sub(1, 1) .. STATE.class:sub(2):lower()) or "Class",
+            "description", "icon", nil, 0, 0
     end,
+    GetActiveSpecGroup = function() return 1 end,
+    GetCombatConfigIDForSpecGroup = function() return STATE.talents and 9001 or nil end,
 }
 -- Money as coin text: C_CurrencyInfo.GetCoinTextureString (the global is gone on Forever)
 C_CurrencyInfo = { GetCoinTextureString = function(copper) return "coins:" .. copper end }

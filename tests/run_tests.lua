@@ -3335,6 +3335,40 @@ TO.char.auto = {}; refresh()
 assertEq(TO.char.auto.statfood.name, "Plated Armorfish", "protection paladin: armor food")
 STATE.talents = nil; STATE.bags = {}; TO.char.auto = {}; refresh()
 
+step("talent tree with the most points: a Restoration Druid takes Sage's Tea")
+do
+-- On Forever every class has one specialization (the class), so the tree comes from the
+-- talent config's groups and their spent points (C_Traits), as Blizzard's talent window reads them
+local TEA = { id = 249870, name = "Sage's Tea", count = 10, tip = "Requires Level 45\nUse: Restores 3,525 mana over 30 sec. "
+    .. "Must remain seated while drinking. If you spend at least 10 sec eating, you will become well fed and gain "
+    .. "44 Healing Power for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)" }
+local STEW = { id = 250068, name = "Savory Turtle Stew", count = 30, tip = "Requires Level 55\nUse: Restores 2065 health over 30 sec. "
+    .. FS .. "20 Stamina" .. XP }
+STATE.class = "DRUID"; STATE.level = 60; STATE.buffs = {}; STATE.roles = {}; TO.char.statFocus = nil
+STATE.bags = { TEA, STEW }
+STATE.talents = { { "Balance", 0 }, { "Feral Combat", 5 }, { "Restoration", 31 } }
+TO.char.auto = {}; refresh()
+assertEq(TO:TopTalentTree(), "Restoration", "the tree with the most points")
+assertEq((TO:PlayerSpecRole()), "healer", "restoration druid: healer")
+assertEq(TO.char.auto.statfood.name, "Sage's Tea", "restoration druid: the healing tea, not the Stamina stew")
+-- Switching trees follows: Feral takes the Stamina food again
+STATE.talents = { { "Balance", 0 }, { "Feral Combat", 31 }, { "Restoration", 5 } }; refresh()
+assertEq(TO.char.auto.statfood.name, "Savory Turtle Stew", "feral druid: the Stamina food")
+STATE.talents = { { "Balance", 0 }, { "Feral Combat", 0 }, { "Restoration", 51 } }; refresh()
+assertEq(TO.char.auto.statfood.name, "Sage's Tea", "back to restoration: the tea again")
+-- A tie or no points: no tree, so the group role decides
+STATE.talents = { { "Balance", 10 }, { "Feral Combat", 0 }, { "Restoration", 10 } }
+assertEq(TO:TopTalentTree(), nil, "a tie names no tree")
+STATE.talents = { { "Balance", 0 }, { "Feral Combat", 0 }, { "Restoration", 0 } }
+assertEq(TO:TopTalentTree(), nil, "no points: no tree")
+STATE.roles = { player = "HEALER" }
+assertEq((TO:PlayerSpecRole()), "healer", "no points: the group role")
+-- The class's single specialization ("Druid") isn't taken for a tree
+STATE.roles = {}
+assertEq(TO:PlayerSpecRole(), nil, "no points and no role: no role")
+STATE.talents = nil; STATE.bags = {}; TO.char.auto = {}; refresh()
+end
+
 step("experience-only Well Fed food (Bristle Whisker Catfish) while leveling")
 -- Forever's own tooltip (warcraft.wiki.gg, Forever version of item 4593)
 local CATFISH = { id = 4593, name = "Bristle Whisker Catfish", count = 10, tip = "Requires Level 15\nUse: Restores 531 "

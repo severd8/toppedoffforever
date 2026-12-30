@@ -1,3 +1,7 @@
+## 1.24.1
+
+- **Fixed: stat food now follows your talents again.** On Forever, the game reports one specialization per class, so ToppedOff couldn't tell which talent tree you were in. Druids, Priests, Shamans and Paladins all got their class's default stat food. A Restoration Druid, for example, was shown Stamina food instead of Sage's Tea. Now ToppedOff reads the tree you've put the most points in, the same way the talent window counts them, so healers get Healing Power food or tea, casters get Spell Damage, and tanks and melee get theirs. It updates as soon as you change talents. With no points spent, or the same number in two trees, it uses the role you picked for the group, as before. Oil versus stone for hybrids, Paladin auras and the "tank only" checks use the same talent reading, so they're fixed too.
+
 ## 1.24.0
 
 - **Warlocks: reminded to make a Firestone or Spellstone.** The stone reminder used to show only while you had one in your bags, so it stayed quiet when you forgot to make one, and also when the one on your weapon was running out. Now it shows whenever your weapon has no stone, or the stone is about to run out. With none in your bags, clicking the icon makes one, and the next click puts it on. It makes the kind you carried last. To always get the same one, type it in the Main hand box with your oil, like "Firestone, Wizard Oil" (Buffs tab, Weapon enhancement). No Soul Shard? The icon turns grey and says so. Don't use stones? Turn off "Firestone or Spellstone too, apart from the oil" there.

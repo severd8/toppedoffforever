@@ -1238,11 +1238,57 @@ TO.ROLE_STATS = {
 }
 TO.ROLE_LABELS = { healer = "Healer", caster = "Caster", tank = "Tank", melee = "Melee" }
 
--- Your role, from (1) your specialization (on Forever: the talent tree with the most
--- points) or (2) the role you picked for the group. Returns role, and the spec name.
+-- The talent tree you've spent the most points in, by name ("Restoration"), or nil with
+-- no points spent (or a tie). On Forever talents are a trait config: each tree is a group
+-- of it (C_Traits.GetGroupDisplayInfoByTreeID), and its points are that group's spent
+-- currency (C_Traits.GetGroupCurrencyInfo), as Blizzard's talent window reads them.
+-- Every class has a single specialization there, so GetSpecialization doesn't tell trees apart.
+function TO:TopTalentTree()
+    local tr, si = C_Traits, C_SpecializationInfo
+    if not (tr and tr.GetConfigInfo and tr.GetGroupDisplayInfoByTreeID and tr.GetGroupCurrencyInfo) then
+        return nil
+    end
+    local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID
+        and Num(select(2, pcall(C_ClassTalents.GetActiveConfigID)))
+    if not configID and si and si.GetActiveSpecGroup and si.GetCombatConfigIDForSpecGroup then
+        local ok, group = pcall(si.GetActiveSpecGroup)
+        group = ok and Num(group)
+        if group then configID = Num(select(2, pcall(si.GetCombatConfigIDForSpecGroup, group))) end
+    end
+    if not configID then return nil end
+    local ok, info = pcall(tr.GetConfigInfo, configID)
+    local treeID = ok and type(info) == "table" and type(info.treeIDs) == "table" and Num(info.treeIDs[1])
+    if not treeID then return nil end
+    local ok2, displays = pcall(tr.GetGroupDisplayInfoByTreeID, treeID)
+    if not ok2 or type(displays) ~= "table" then return nil end
+    local ids, names = {}, {}
+    for _, d in ipairs(displays) do
+        local id = type(d) == "table" and Num(d.groupID)
+        if id then ids[#ids + 1] = id; names[id] = Str(d.displayName) end
+    end
+    if #ids == 0 then return nil end
+    local ok3, groups = pcall(tr.GetGroupCurrencyInfo, configID, ids)
+    if not ok3 or type(groups) ~= "table" then return nil end
+    local best, bestPts, tie = nil, 0, false
+    for _, g in ipairs(groups) do
+        local c = type(g) == "table" and type(g.currencyInfos) == "table" and g.currencyInfos[1]
+        local pts = type(c) == "table" and Num(c.spent) or 0
+        local name = names[Num(g.traitNodeGroupID) or 0]
+        if name and pts > bestPts then best, bestPts, tie = name, pts, false
+        elseif name and pts > 0 and pts == bestPts then tie = true end
+    end
+    if tie then return nil end
+    return best
+end
+
+-- Your role, from (1) the talent tree with the most points (TopTalentTree), (2) your
+-- specialization, or (3) the role you picked for the group. Returns role, and the spec name.
 -- The old GetSpecialization and GetTalentTabInfo globals don't exist on Forever.
 function TO:PlayerSpecRole()
     local class = self:PlayerClass()
+    local tree = self:TopTalentTree()
+    local treeRole = tree and self.SPEC_ROLES[tree:lower()]
+    if treeRole then return treeRole, tree end
     local si = C_SpecializationInfo
     if si and si.GetSpecialization and si.GetSpecializationInfo then
         local ok, spec = pcall(si.GetSpecialization)
@@ -4160,7 +4206,7 @@ pcall(events.RegisterEvent, events, "MINIMAP_UPDATE_TRACKING")
 pcall(events.RegisterUnitEvent, events, "UNIT_HAPPINESS", "pet")
 -- Talent / spec changes (stat food follows your role), and items the game finishes loading
 for _, e in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED",
-    "PLAYER_SPECIALIZATION_CHANGED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
+    "PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
     pcall(events.RegisterEvent, events, e)
 end
 events:SetScript("OnEvent", function(_, event, arg1, ...)
