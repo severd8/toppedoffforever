@@ -210,6 +210,18 @@ TO.CLASS_REAGENTS = {
     },
 }
 
+-- Spells whose ranks take different reagents: { spell ID, reagent, level } per rank,
+-- lowest first. A rank you haven't learned (say Gift of the Wild Rank 2 at level 60,
+-- before the trainer) needs nothing from your bags, so only the ranks you know count.
+TO.RANK_REAGENTS = {
+    { spell = "Gift of the Wild", ranks = { { 21849, "Wild Berries", 50 }, { 21850, "Wild Thornroot", 60 } } },
+    { spell = "Rebirth", ranks = { { 20484, "Maple Seed", 20 }, { 20739, "Stranglethorn Seed", 30 },
+        { 20742, "Ashwood Seed", 40 }, { 20747, "Hornbeam Seed", 50 }, { 20748, "Ironwood Seed", 60 } } },
+    { spell = "Prayer of Fortitude", ranks = { { 21562, "Holy Candle", 48 }, { 21564, "Sacred Candle", 60 } } },
+    { spell = "Prayer of Spirit", ranks = { { 27681, "Sacred Candle", 60 } } },
+    { spell = "Prayer of Shadow Protection", ranks = { { 27683, "Sacred Candle", 56 } } },
+}
+
 -- Ammo is checked for these classes by default (only when ammo is equipped).
 TO.AMMO_CLASSES = { HUNTER = true }
 TO.AMMO_DEFAULT_MIN = 200
@@ -443,6 +455,56 @@ function TO:Knows(name)
         end
     end
     return false
+end
+
+-- True when you've learned this exact spell ID (one rank), nil if the game won't say
+local function KnowsID(id)
+    if not (C_SpellBook and C_SpellBook.IsSpellKnown) then return nil end
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+    local ok, known = pcall(C_SpellBook.IsSpellKnown, id, bank)
+    if not ok or IsSecret(known) then return nil end
+    return known == true
+end
+
+-- The reagents the ranks you know of these spells use: (list, the best rank's reagent,
+-- the best rank's level). nil when none of them has ranks we know of (or the game won't say).
+function TO:KnownRankReagents(spells)
+    local list, seen, best, bestLevel = {}, {}, nil, -1
+    for _, spell in ipairs(spells or {}) do
+        local ranks
+        for _, e in ipairs(self.RANK_REAGENTS) do if e.spell == spell then ranks = e.ranks end end
+        if ranks and self:Knows(spell) then
+            for _, r in ipairs(ranks) do
+                if KnowsID(r[1]) then
+                    if not seen[r[2]] then seen[r[2]] = true; list[#list + 1] = r[2] end
+                    if r[3] > bestLevel then best, bestLevel = r[2], r[3] end
+                end
+            end
+        end
+    end
+    if not best then return nil end
+    return list, best, bestLevel
+end
+
+-- A class reagent's items that you can use (by the ranks you know), and the one to buy.
+-- If the game won't say which ranks you know: every rank counts, and you buy by level.
+function TO:ReagentItems(rg)
+    local list, best = self:KnownRankReagents(rg.requires)
+    if list then
+        local use = {}
+        for _, n in ipairs(rg.items) do
+            for _, k in ipairs(list) do if k == n then use[#use + 1] = n end end
+        end
+        return use, best
+    end
+    local pick = rg.items[1]
+    if rg.buy then
+        local level = Num(UnitLevel("player")) or 60
+        pick = nil
+        for _, b in ipairs(rg.buy) do if level >= b[2] then pick = b[1] end end
+        pick = pick or rg.buy[1][1]
+    end
+    return rg.items, pick
 end
 
 function TO:FirstKnown(list)
@@ -1138,12 +1200,13 @@ function TO:CheckReagents(list)
         local id = "reagent:" .. rg.id
         if self:IsEnabled(id, true) and self:FirstKnown(rg.requires) then
             local min = self:ReagentMin(id, rg.min)
-            local have, icon = self:BagCount(rg.items)
-            icon = icon or self:ItemIconByName(rg.items[1])
+            local items, buy = self:ReagentItems(rg)
+            local have, icon = self:BagCount(items)
+            icon = icon or self:ItemIconByName(buy)
             if have < min then
                 list[#list + 1] = { id = id, label = rg.label, icon = icon,
                     text = have .. "/" .. min,
-                    detail = ("%d in your bags (want %d)"):format(have, min) .. self:BankLine(rg.items) }
+                    detail = ("%d in your bags (want %d)"):format(have, min) .. self:BankLine(items) }
             end
             -- Too many (Soul Shards fill your bags): a Max of 0 is no limit
             local max = rg.max and self:ReagentMin(id .. ":max", rg.max)
@@ -1836,7 +1899,9 @@ end
 function TO:GroupSpell(buff)
     local g = buff.group
     if not (g and self.char.groupBuffs and self:Knows(g.spell)) then return nil end
-    if self:BagCount(g.items) == 0 then return nil end
+    -- A click casts your best rank, so it's that rank's reagent you need
+    local _, best = self:KnownRankReagents({ g.spell })
+    if self:BagCount(best and { best } or g.items) == 0 then return nil end
     return g.spell
 end
 
@@ -2725,19 +2790,14 @@ function TO:RestockNeeds()
     -- Restocking is getting ready for dungeons, so the dungeon set of checks is used
     local function on(id, default) return self:IsEnabled(id, default, false) end
     local class = self:PlayerClass()
-    local level = Num(UnitLevel("player")) or 60
     for _, rg in ipairs(self.CLASS_REAGENTS[class] or {}) do
         local id = "reagent:" .. rg.id
         if on(id, true) and self:FirstKnown(rg.requires) then
-            -- Multi-rank reagents: buy the one your level needs
-            local names = rg.items
-            if rg.buy then
-                local pick
-                for _, b in ipairs(rg.buy) do if level >= b[2] then pick = b[1] end end
-                names = { pick or rg.buy[1][1] }
-            end
-            add(names, (self:BagCount(rg.items)), self:ReagentMin(id, rg.min), rg.label)
-            if out[#out] and out[#out].label == rg.label then out[#out].any = rg.items end   -- any rank, from the bank
+            -- Multi-rank reagents: buy the one your best known rank uses
+            local items, buy = self:ReagentItems(rg)
+            local names = rg.buy and { buy } or rg.items
+            add(names, (self:BagCount(items)), self:ReagentMin(id, rg.min), rg.label)
+            if out[#out] and out[#out].label == rg.label then out[#out].any = items end   -- any usable rank, from the bank
         end
     end
     local own = {}
@@ -4064,7 +4124,7 @@ function TO:Check()
     end
     for _, rg in ipairs(self.CLASS_REAGENTS[class] or {}) do
         if self:FirstKnown(rg.requires) then
-            local have = self:BagCount(rg.items)
+            local have = self:BagCount((self:ReagentItems(rg)))
             local min = self:ReagentMin("reagent:" .. rg.id, rg.min)
             print("  " .. Colored(have >= min, ("%s: %d/%d"):format(rg.label, have, min)))
         end

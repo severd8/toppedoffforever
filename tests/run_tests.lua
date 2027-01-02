@@ -2750,6 +2750,8 @@ assertEq(TO.CLASS_BUFFS.MAGE[1].group.spell, "DE Arcane Brilliance", "group vers
 assertEq(TO.BLESSING_SPELLS.Kings, "DE Blessing of Kings", "blessings")
 assertEq(TO.PET_SPELLS.call, "DE Call Pet", "pet spells")
 assertEq(TO.CLASS_REAGENTS.WARLOCK[1].items[1], "DE Soul Shard", "item names from the game")
+assertEq(TO.RANK_REAGENTS[1].spell, "DE Gift of the Wild", "rank reagents: the spell")
+assertEq(TO.RANK_REAGENTS[1].ranks[2][2], "DE Wild Thornroot", "and each rank's item")
 assertEq(TO.CLASS_REAGENTS.MAGE[3].items[1], "Arcane Powder", "one not loaded yet stays English for now")
 STATE.itemNames[17020] = "DE Arcane Powder"
 fire("GET_ITEM_INFO_RECEIVED", 17020)
@@ -3733,5 +3735,67 @@ click(switch("Hide when nothing is missing"))
 assertEq(TO.db.hideWhenTopped, false, "and off")
 refresh()
 end
+
+-- In a function of its own: the main chunk is near Lua's 200-local limit
+(function()
+step("reagents follow the ranks you know, not your level")
+STATE.class = "DRUID"; SPELLBOOK, FUTURE = {}, {}
+LEARN("Mark of the Wild", "Gift of the Wild", "Rebirth"); fire("SPELLS_CHANGED")
+TO.char.checks, TO.char.checksOutside, TO.char.auto, TO.char.mins = {}, {}, {}, {}
+STATE.level = 60
+-- Level 60 but only Gift of the Wild Rank 1 (Wild Berries) and Rebirth Rank 4 (Hornbeam)
+STATE.rankIDs = { [21849] = true, [20484] = true, [20739] = true, [20742] = true, [20747] = true }
+STATE.bags = { { id = 17021, name = "Wild Berries", count = 8 }, { id = 17026, name = "Wild Thornroot", count = 20 } }
+TO:ScanBags()
+local rg = {}
+for _, r in ipairs(TO.CLASS_REAGENTS.DRUID) do rg[r.id] = r end
+local items, buy = TO:ReagentItems(rg.gotw)
+assertEq(buy, "Wild Berries", "Rank 1 only: buy Wild Berries, not Thornroot")
+assertEq(#items, 1, "Rank 1 only: Thornroot doesn't count")
+local _, seed = TO:ReagentItems(rg.seed)
+assertEq(seed, "Hornbeam Seed", "Rebirth Rank 4: Hornbeam Seed at level 60")
+local needs = {}
+for _, n in ipairs(TO:RestockNeeds()) do needs[n.label] = n end
+local g = needs["Gift of the Wild herbs"]
+assert(g, "8 Wild Berries, want 10: short")
+assertEq(g.names[1], "Wild Berries", "restock buys Wild Berries")
+assertEq(g.need, 2, "2 short: the 20 Thornroot aren't counted")
+assertEq(needs["Rebirth seed"].names[1], "Hornbeam Seed", "restock buys Hornbeam Seed")
+local list = {}
+TO:CheckReagents(list)
+local rem
+for _, r in ipairs(list) do if r.id == "reagent:gotw" then rem = r end end
+assert(rem and rem.text == "8/10", "reminder counts only Wild Berries: 8/10")
+-- The group buff: a click casts Rank 1, so it needs Wild Berries
+local motw
+for _, b in ipairs(TO.CLASS_BUFFS.DRUID) do if b.id == "motw" then motw = b end end
+TO.char.groupBuffs = true
+assertEq(TO:GroupSpell(motw), "Gift of the Wild", "berries in bags: Gift of the Wild offered")
+STATE.bags = { { id = 17026, name = "Wild Thornroot", count = 20 } }; TO:ScanBags()
+assertEq(TO:GroupSpell(motw), nil, "Rank 1 with only Thornroot: no Gift of the Wild")
+-- Rank 2 learned: Thornroot is bought, and both herbs count (Rank 1 still casts)
+STATE.rankIDs[21850] = true
+STATE.bags = { { id = 17021, name = "Wild Berries", count = 4 }, { id = 17026, name = "Wild Thornroot", count = 4 } }
+TO:ScanBags()
+items, buy = TO:ReagentItems(rg.gotw)
+assertEq(buy, "Wild Thornroot", "Rank 2: buy Thornroot")
+assertEq(TO:BagCount(items), 8, "Rank 2: both herbs count")
+STATE.bags = { { id = 17021, name = "Wild Berries", count = 4 } }; TO:ScanBags()
+assertEq(TO:GroupSpell(motw), nil, "Rank 2 with only berries: a click would fail, not offered")
+-- Priests: Prayer of Shadow Protection (level 56) takes Sacred Candles
+STATE.class = "PRIEST"; SPELLBOOK = {}
+LEARN("Prayer of Fortitude", "Prayer of Shadow Protection"); fire("SPELLS_CHANGED")
+STATE.level = 57; STATE.rankIDs = { [21562] = true, [27683] = true }
+local candle = TO.CLASS_REAGENTS.PRIEST[1]
+items, buy = TO:ReagentItems(candle)
+assertEq(buy, "Sacred Candle", "level 57 with Prayer of Shadow Protection: Sacred Candles")
+assertEq(#items, 2, "and both candles count")
+-- The game won't say which rank: every rank counts, and you buy by level, as before
+STATE.rankIDs = nil; STATE.level = 50
+items, buy = TO:ReagentItems(candle)
+assertEq(buy, "Holy Candle", "unknown ranks: by level")
+assertEq(#items, 2, "unknown ranks: both count")
+TO.char.groupBuffs = false; STATE.bags = {}; refresh()
+end)()
 
 print("ALL TESTS PASSED")

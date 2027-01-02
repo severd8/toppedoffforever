@@ -1,3 +1,9 @@
+## 1.24.2
+
+- **Fixed: the wrong Gift of the Wild herb.** A level 60 Druid who hadn't trained Gift of the Wild Rank 2 yet was told to buy Wild Thornroot, even though Rank 1 uses Wild Berries. ToppedOff picked the herb by your level instead of by the rank you know. Now it goes by the ranks you've learned: with only Rank 1 you're told about Wild Berries, and Thornroot in your bags no longer counts toward your Min, since Rank 1 can't use it. Once you learn Rank 2, Thornroot is bought and both herbs count, as you can still cast Rank 1.
+- **The same fix for Rebirth seeds and Priest candles.** Rebirth seeds follow the highest Rebirth rank you know. A Priest with Prayer of Shadow Protection before level 60 is now told to buy Sacred Candles, which it needs, rather than Holy Candles.
+- **Group buffs check the right reagent.** Clicking Gift of the Wild or a Prayer casts your best rank, so ToppedOff now only offers the group version when you carry that rank's reagent. Before, it could offer a cast that would fail for lack of the right herb or candle.
+
 ## 1.24.1
 
 - **Fixed: stat food now follows your talents again.** On Forever, the game reports one specialization per class, so ToppedOff couldn't tell which talent tree you were in. Druids, Priests, Shamans and Paladins all got their class's default stat food. A Restoration Druid, for example, was shown Stamina food instead of Sage's Tea. Now ToppedOff reads the tree you've put the most points in, the same way the talent window counts them, so healers get Healing Power food or tea, casters get Spell Damage, and tanks and melee get theirs. It updates as soon as you change talents. With no points spent, or the same number in two trees, it uses the role you picked for the group, as before. Oil versus stone for hybrids, Paladin auras and the "tank only" checks use the same talent reading, so they're fixed too.

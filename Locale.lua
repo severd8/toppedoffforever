@@ -103,6 +103,10 @@ function TO:NameRefs()
             for _, b in ipairs(rg.buy or {}) do items[#items + 1] = { b, 1, b[1] } end
         end
     end
+    for _, e in ipairs(self.RANK_REAGENTS) do
+        spells[#spells + 1] = { e, "spell", e.spell }
+        for _, r in ipairs(e.ranks) do items[#items + 1] = { r, 2, r[2] } end
+    end
     for _, w in ipairs(self.WRONG_BUFFS) do list(w.auras, spells) end
     list(self.TRACKING.cast, spells)
     map(self.REZ_SPELLS, spells)

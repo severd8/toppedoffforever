@@ -402,7 +402,9 @@ end
 STATE.feign = {}
 function UnitIsFeignDeath(u) return STATE.feign[u] or false end
 -- STATE.knownOnly = { name = true }: known, but missing from the spellbook scan
+-- STATE.rankIDs = { [spellID] = true }: the real spell IDs of the ranks you've learned
 C_SpellBook.IsSpellKnown = function(id, bank)
+    if STATE.rankIDs and STATE.rankIDs[id] then return true end
     for _, n in ipairs(SPELLBOOK) do if SPELLS[n].id == id then return true end end
     for n in pairs(STATE.knownOnly or {}) do if SPELLS[n] and SPELLS[n].id == id then return true end end
     return false
